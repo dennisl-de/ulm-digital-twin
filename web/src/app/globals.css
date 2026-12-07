@@ -10,11 +10,36 @@ body {
   height: 100%;
   margin: 0;
   padding: 0;
+  color: #142024;
+  background-color: #f5f7f7;
+}
+
+/* Friendly MapLibre control styling */
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  overflow: hidden;
+  border: 1px solid rgba(226, 232, 240, 0.95) !important;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08) !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+}
+
+.maplibregl-ctrl-group button {
+  width: 34px !important;
+  height: 34px !important;
+}
+
+.maplibregl-ctrl-top-right {
+  top: 56px !important;
+  right: 12px !important;
 }
 
 .maplibregl-ctrl-attrib {
   font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+  color: #475569 !important;
   backdrop-filter: blur(6px);
+  border-radius: 999px !important;
+  margin: 0 12px 10px 0 !important;
 }
 
 .twin-scroll::-webkit-scrollbar {
@@ -27,10 +52,10 @@ body {
 }
 
 .twin-scroll::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(100, 116, 139, 0.25);
   border-radius: 999px;
 }
 
 .twin-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.6);
+  background: rgba(100, 116, 139, 0.45);
 }

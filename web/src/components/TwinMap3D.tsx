@@ -35,18 +35,25 @@ import {
   Bike,
   Box,
   Car,
+  ChevronDown,
+  ChevronRight,
   Clock,
+  Cloud,
+  CloudRain,
+  CloudSun,
   Construction,
   Crosshair,
   ExternalLink,
   Eye,
   Footprints,
   Layers,
+  Leaf,
   Loader2,
   MapPin,
   Mountain,
   Plane,
   Route,
+  Sun,
   X,
 } from 'lucide-react';
 
@@ -70,9 +77,9 @@ const TERRAIN_ENABLE_ZOOM = 14.1;
 const TERRAIN_EXAGGERATION = 1.15;
 
 const PROFILE_COLORS: Record<RouteProfile, { core: string; glow: string }> = {
-  driving: { core: '#22d3ee', glow: '#06b6d4' },
-  cycling: { core: '#34d399', glow: '#10b981' },
-  walking: { core: '#c084fc', glow: '#9333ea' },
+  driving: { core: '#0f6258', glow: '#2dd4bf' },
+  cycling: { core: '#169c6b', glow: '#34d399' },
+  walking: { core: '#4f46e5', glow: '#818cf8' },
 };
 
 function createDarkOpsStyle(base: StyleSpecification): StyleSpecification {
@@ -140,8 +147,8 @@ function createDaylight3DStyle(base: StyleSpecification): StyleSpecification {
         ...layer,
         paint: {
           ...(layer.paint ?? {}),
-          'fill-extrusion-color': '#cbd5e1',
-          'fill-extrusion-opacity': 0.86,
+          'fill-extrusion-color': '#dfdcd5',
+          'fill-extrusion-opacity': 0.9,
           'fill-extrusion-vertical-gradient': true,
         },
       };
@@ -368,15 +375,15 @@ function parkingColors(status: ParkingFacility['status']): {
 } {
   switch (status) {
     case 'open':
-      return { bg: '#059669', border: '#a7f3d0' };
+      return { bg: '#1d6fd6', border: '#ffffff' };
     case 'low':
-      return { bg: '#d97706', border: '#fde68a' };
+      return { bg: '#d97706', border: '#ffffff' };
     case 'critical':
-      return { bg: '#dc2626', border: '#fecaca' };
+      return { bg: '#dc2626', border: '#ffffff' };
     case 'static_only':
-      return { bg: '#312e81', border: '#a5b4fc', dashed: true };
+      return { bg: '#4f46e5', border: '#e0e7ff', dashed: true };
     default:
-      return { bg: '#475569', border: '#cbd5e1' };
+      return { bg: '#64748b', border: '#ffffff' };
   }
 }
 
@@ -412,6 +419,8 @@ interface TwinMap3DProps {
   onRouteToGarage: (facility: ParkingFacility) => void;
   onPickPointOnMap: (lat: number, lon: number) => void;
   onCancelPickMode: () => void;
+  onOpenClimate?: () => void;
+  onOpenParking?: () => void;
 }
 
 export function TwinMap3D({
@@ -436,6 +445,8 @@ export function TwinMap3D({
   onRouteToGarage,
   onPickPointOnMap,
   onCancelPickMode,
+  onOpenClimate,
+  onOpenParking,
 }: TwinMap3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -474,7 +485,7 @@ export function TwinMap3D({
   const [inspectedGauge, setInspectedGauge] = useState<FloodGauge | null>(null);
   const [inspectedAir, setInspectedAir] = useState<AirSensorNode | null>(null);
 
-  const dark = theme !== 'daylight';
+  const dark = theme === 'dark';
   const selectedRanked =
     rankedParking.find((r) => r.facility.id === selectedGarageId) ?? null;
 
@@ -1192,10 +1203,10 @@ export function TwinMap3D({
       const destEl = document.createElement('div');
       destEl.className = 'flex flex-col items-center pointer-events-none select-none';
       destEl.innerHTML = `
-        <div style="background:#06b6d4;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(6,182,212,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
+        <div style="background:#0f6258;color:#ffffff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;box-shadow:0 4px 14px rgba(15,98,88,0.35);white-space:nowrap;border:1.5px solid #ffffff;">
           Ziel: ${destination.shortName.slice(0, 24)}
         </div>
-        <div style="width:10px;height:10px;border-radius:999px;background:#06b6d4;border:2px solid #fff;margin-top:3px;"></div>
+        <div style="width:10px;height:10px;border-radius:999px;background:#0f6258;border:2px solid #fff;margin-top:3px;"></div>
       `;
       addMarker(destEl, destination.lon, destination.lat, 'bottom');
     }
@@ -1204,10 +1215,10 @@ export function TwinMap3D({
       const origEl = document.createElement('div');
       origEl.className = 'flex flex-col items-center pointer-events-none select-none';
       origEl.innerHTML = `
-        <div style="background:#10b981;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(16,185,129,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
+        <div style="background:#169c6b;color:#ffffff;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;box-shadow:0 4px 14px rgba(22,156,107,0.35);white-space:nowrap;border:1.5px solid #ffffff;">
           Start: ${origin.label.slice(0, 22)}
         </div>
-        <div style="width:10px;height:10px;border-radius:999px;background:#10b981;border:2px solid #fff;margin-top:3px;"></div>
+        <div style="width:10px;height:10px;border-radius:999px;background:#169c6b;border:2px solid #fff;margin-top:3px;"></div>
       `;
       addMarker(origEl, origin.lon, origin.lat, 'bottom');
     }
@@ -1223,22 +1234,23 @@ export function TwinMap3D({
         btn.type = 'button';
         btn.style.cssText = `
           display:inline-flex;align-items:center;gap:4px;
-          padding:${isSelected ? '5px 10px' : '3px 8px'};
-          border-radius:999px;
+          padding:${isSelected ? '5px 9px' : '3.5px 7px'};
+          border-radius:8px;
           background:${c.bg};
           color:#ffffff;
-          border:${isSelected ? '2.5px solid #22d3ee' : `1.5px ${c.dashed ? 'dashed' : 'solid'} ${c.border}`};
-          box-shadow:${isSelected ? '0 0 0 4px rgba(34,211,238,0.35), 0 8px 20px rgba(0,0,0,0.45)' : '0 3px 12px rgba(0,0,0,0.35)'};
-          font-family:var(--font-mono), ui-monospace, monospace;
+          border:${isSelected ? '2.5px solid #0f6258' : `1.5px ${c.dashed ? 'dashed' : 'solid'} ${c.border}`};
+          box-shadow:${isSelected ? '0 0 0 4px rgba(15,98,88,0.28), 0 6px 16px rgba(15,23,42,0.35)' : '0 2px 8px rgba(15,23,42,0.25)'};
+          font-family:var(--font-sans), system-ui, sans-serif;
           font-size:${isSelected ? '12px' : '11px'};
-          font-weight:800;
+          font-weight:700;
+          font-variant-numeric:tabular-nums;
           cursor:pointer;
           z-index:${isSelected ? '20' : '5'};
         `;
         if (f.hasRealtime && f.vacant !== null) {
-          btn.innerHTML = `<span style="opacity:0.85;">P</span><span>${f.vacant}</span>`;
+          btn.innerHTML = `<span style="font-weight:800;">P</span><span style="opacity:0.92;">${f.vacant}</span>`;
         } else {
-          btn.innerHTML = `<span style="font-family:sans-serif;font-weight:700;">Parkhaus</span>`;
+          btn.innerHTML = `<span style="font-weight:800;">P</span><span style="font-size:10px;opacity:0.9;">NU</span>`;
         }
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
@@ -1260,19 +1272,19 @@ export function TwinMap3D({
         btn.type = 'button';
         btn.style.cssText = `
           display:inline-flex;align-items:center;gap:3px;
-          padding:${isOnRoute ? '4px 8px' : '2.5px 6px'};
-          border-radius:8px;
-          background:${isClosure ? '#dc2626' : '#d97706'};
+          padding:${isOnRoute ? '4px 8px' : '3px 7px'};
+          border-radius:999px;
+          background:${isClosure ? '#dc2626' : '#ea7626'};
           color:#ffffff;
           border:${isOnRoute ? '2px solid #fef08a' : '1.5px solid #ffffff'};
-          box-shadow:${isOnRoute ? '0 0 0 4px rgba(250,204,21,0.38), 0 4px 12px rgba(0,0,0,0.45)' : '0 2px 8px rgba(0,0,0,0.35)'};
-          font-family:var(--font-mono), monospace;
+          box-shadow:${isOnRoute ? '0 0 0 4px rgba(250,204,21,0.38), 0 4px 12px rgba(15,23,42,0.35)' : '0 2px 8px rgba(15,23,42,0.25)'};
+          font-family:var(--font-sans), system-ui, sans-serif;
           font-size:10px;
-          font-weight:800;
+          font-weight:700;
           cursor:pointer;
           white-space:nowrap;
         `;
-        btn.textContent = `${isClosure ? '⛔' : '🚧'} ${rw.road}`;
+        btn.textContent = `${isClosure ? '⛔' : '⚠'} ${rw.road}`;
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
@@ -1415,23 +1427,65 @@ export function TwinMap3D({
   const toggleLayer = (key: keyof MapLayerVisibility) =>
     setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
 
+  const hasBottomPopup = Boolean(
+    selectedRanked ||
+      inspectedRoadwork ||
+      inspectedAutobahn ||
+      inspectedGauge ||
+      inspectedAir ||
+      (origin && activeRoute) ||
+      streetViewImageId
+  );
+
+  const weatherIcon = (() => {
+    const cond = snapshot.weather?.condition.toLowerCase() ?? '';
+    if (cond.includes('rain') || cond.includes('drizzle')) {
+      return <CloudRain className="h-7 w-7 text-[#5b6f78]" strokeWidth={1.6} />;
+    }
+    if (cond.includes('clear') || cond.includes('sun')) {
+      return <Sun className="h-7 w-7 text-amber-500" strokeWidth={1.6} />;
+    }
+    if (cond.includes('partly')) {
+      return <CloudSun className="h-7 w-7 text-[#5b6f78]" strokeWidth={1.6} />;
+    }
+    return <Cloud className="h-7 w-7 text-[#6b7d85]" strokeWidth={1.6} />;
+  })();
+
+  const aqiVal = snapshot.airQuality.aqiEu;
+  const aqiBadgeCls =
+    aqiVal === null || aqiVal <= 40
+      ? dark
+        ? 'bg-emerald-500/20 text-emerald-300'
+        : 'bg-[#e5f6ed] text-[#157347]'
+      : aqiVal <= 60
+        ? dark
+          ? 'bg-amber-500/20 text-amber-300'
+          : 'bg-[#fef3c7] text-[#92580c]'
+        : dark
+          ? 'bg-rose-500/20 text-rose-300'
+          : 'bg-[#fee2e2] text-[#991b1b]';
+
   return (
     <div
       className={`relative h-full w-full overflow-hidden ${
-        dark ? 'bg-[#070d18]' : 'bg-slate-100'
+        dark ? 'bg-[#070d18]' : 'bg-[#eef2f3]'
       }`}
     >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Top-Left 3D / Layer Drawer / Camera Presets */}
-      <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pr-12">
+      {/* Top-Left: Subtle Camera Presets + 3D & Street View Pills */}
+      <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pr-36">
         <button
           type="button"
           onClick={() => setIs3D((v) => !v)}
-          className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold shadow-md backdrop-blur transition ${
+          className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold shadow-[0_3px_12px_rgba(15,23,42,0.09)] backdrop-blur transition ${
             is3D
-              ? 'border-cyan-400/60 bg-slate-900/90 text-cyan-300'
-              : 'border-slate-300 bg-white/95 text-slate-700'
+              ? dark
+                ? 'border-teal-500/50 bg-slate-900/95 text-teal-300'
+                : 'border-[#0f6258] bg-[#0f6258] text-white'
+              : dark
+                ? 'border-slate-700 bg-slate-900/90 text-slate-200'
+                : 'border-[#dfe5e7] bg-white/95 text-[#27373e] hover:bg-white'
           }`}
           title="3D-Ansicht mit Gebäuden & Höhenmodell umschalten"
         >
@@ -1444,12 +1498,12 @@ export function TwinMap3D({
           type="button"
           disabled={!MAPILLARY_TOKEN}
           onClick={() => toggleLayer('streetView')}
-          className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition disabled:cursor-not-allowed disabled:opacity-50 ${
+          className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold shadow-[0_3px_12px_rgba(15,23,42,0.09)] backdrop-blur transition disabled:cursor-not-allowed disabled:opacity-50 ${
             layers.streetView
-              ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+              ? 'border-[#169c6b] bg-[#169c6b] text-white'
               : dark
-                ? 'border-slate-700 bg-slate-900/90 text-emerald-300 hover:border-emerald-500/60'
-                : 'border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50'
+                ? 'border-slate-700 bg-slate-900/90 text-slate-200 hover:border-teal-500/60'
+                : 'border-[#dfe5e7] bg-white/95 text-[#27373e] hover:bg-white'
           }`}
           title={
             MAPILLARY_TOKEN
@@ -1461,149 +1515,11 @@ export function TwinMap3D({
           <span>Street View</span>
         </button>
 
-        {/* Collapsible Layer Drawer Trigger */}
-        <div className="pointer-events-auto relative">
-          <button
-            type="button"
-            onClick={() => setLayerDrawerOpen((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition ${
-              layerDrawerOpen
-                ? 'border-cyan-400 bg-cyan-500 text-slate-950'
-                : dark
-                  ? 'border-slate-700 bg-slate-900/90 text-slate-200 hover:border-cyan-500/60'
-                  : 'border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5" />
-            <span>Layer</span>
-            <span
-              className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
-                layerDrawerOpen
-                  ? 'bg-slate-950/20 text-slate-950'
-                  : dark
-                    ? 'bg-cyan-500/20 text-cyan-300'
-                    : 'bg-cyan-500/15 text-cyan-700'
-              }`}
-            >
-              {activeLayerCount}
-            </span>
-          </button>
-
-          {layerDrawerOpen && (
-            <div
-              className={`absolute top-full left-0 z-30 mt-2 w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md ${
-                dark
-                  ? 'border-slate-700 bg-slate-950/95 text-slate-100'
-                  : 'border-slate-200 bg-white/98 text-slate-900'
-              }`}
-            >
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-                  Karten-Layer (0 € Open Data)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setLayerDrawerOpen(false)}
-                  className={`rounded p-0.5 text-slate-400 ${
-                    dark ? 'hover:text-white' : 'hover:text-slate-900'
-                  }`}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-              <div className="space-y-1">
-                {(
-                  [
-                    {
-                      key: 'parking',
-                      label: 'Parkhäuser Ulm & NU',
-                      badge: `${snapshot.parking.length}`,
-                    },
-                    {
-                      key: 'baustellen',
-                      label: 'Baustellen (BEMaS BW)',
-                      badge: `${snapshot.roadworks.length}`,
-                    },
-                    {
-                      key: 'autobahn',
-                      label: 'Autobahn A7 / A8',
-                      badge: `${snapshot.autobahn.length}`,
-                    },
-                    {
-                      key: 'water',
-                      label: 'Donau & Hochwasser',
-                      badge: `${snapshot.floodGauges.length}`,
-                    },
-                    {
-                      key: 'climate',
-                      label: 'Feinstaub & Glatteis',
-                      badge: `${snapshot.airQuality.sensors.length}`,
-                    },
-                    {
-                      key: 'aircraft',
-                      label: 'Live-Flüge (ADS-B)',
-                      badge: layers.aircraft ? `${aircraft.length}` : 'aus',
-                      icon: Plane,
-                    },
-                    {
-                      key: 'terrain3d',
-                      label: '3D-Gelände (Höhenmodell)',
-                      badge: is3D ? 'DEM' : 'nur 3D',
-                      icon: Mountain,
-                    },
-                    {
-                      key: 'streetView',
-                      label: 'Street View (Mapillary)',
-                      badge: MAPILLARY_TOKEN ? '360°' : 'Token',
-                    },
-                  ] as Array<{
-                    key: keyof MapLayerVisibility;
-                    label: string;
-                    badge: string;
-                  }>
-                ).map((item) => {
-                  const on = layers[item.key];
-                  return (
-                    <button
-                      key={item.key}
-                      type="button"
-                      onClick={() => toggleLayer(item.key)}
-                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
-                        on
-                          ? dark
-                            ? 'bg-cyan-500/15 text-cyan-200'
-                            : 'bg-cyan-50 text-cyan-950'
-                          : dark
-                            ? 'text-slate-400 hover:bg-slate-800/80'
-                            : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      <span className="flex items-center gap-2">
-                        <span
-                          className={`h-2.5 w-2.5 rounded-full border ${
-                            on
-                              ? 'border-cyan-300 bg-cyan-400'
-                              : 'border-slate-500 bg-transparent'
-                          }`}
-                        />
-                        {item.label}
-                      </span>
-                      <span className="font-mono text-[10px] opacity-75">
-                        {item.badge}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
         <div
-          className={`pointer-events-auto hidden items-center gap-1 rounded-full border p-1 shadow-md backdrop-blur md:flex ${
+          className={`pointer-events-auto hidden items-center gap-0.5 rounded-xl border p-1 shadow-[0_3px_12px_rgba(15,23,42,0.09)] backdrop-blur md:flex ${
             dark
-              ? 'border-slate-700/60 bg-slate-900/80'
-              : 'border-slate-200 bg-white/95'
+              ? 'border-slate-700/80 bg-slate-900/90'
+              : 'border-[#dfe5e7] bg-white/95'
           }`}
         >
           {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((id) => (
@@ -1611,10 +1527,10 @@ export function TwinMap3D({
               key={id}
               type="button"
               onClick={() => handleCameraPreset(id)}
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+              className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
                 dark
-                  ? 'text-slate-200 hover:bg-cyan-500/20 hover:text-cyan-200'
-                  : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-800'
+                  ? 'text-slate-200 hover:bg-slate-800 hover:text-teal-300'
+                  : 'text-[#3b4b52] hover:bg-[#ebf5f3] hover:text-[#0f6258]'
               }`}
             >
               {CAMERA_PRESETS[id].label}
@@ -1623,19 +1539,271 @@ export function TwinMap3D({
         </div>
       </div>
 
+      {/* Top-Right: Crisp White Layer Pill (just above MapLibre NavigationControl) */}
+      <div className="pointer-events-auto absolute top-3 right-3 z-20">
+        <button
+          type="button"
+          onClick={() => setLayerDrawerOpen((v) => !v)}
+          className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-[0_4px_16px_rgba(15,23,42,0.10)] backdrop-blur transition ${
+            layerDrawerOpen
+              ? 'border-[#0f6258] bg-[#0f6258] text-white'
+              : dark
+                ? 'border-slate-700 bg-slate-900/95 text-slate-100 hover:border-teal-500/60'
+                : 'border-[#dfe5e7] bg-white/96 text-[#142024] hover:bg-white'
+          }`}
+        >
+          <Layers className="h-4 w-4" />
+          <span>Layer</span>
+          <span
+            className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+              layerDrawerOpen
+                ? 'bg-white/20 text-white'
+                : dark
+                  ? 'bg-slate-800 text-teal-300'
+                  : 'bg-[#ebf5f3] text-[#0f6258]'
+            }`}
+          >
+            {activeLayerCount}
+          </span>
+          <ChevronDown
+            className={`h-3.5 w-3.5 opacity-70 transition-transform ${
+              layerDrawerOpen ? 'rotate-180' : ''
+            }`}
+          />
+        </button>
+
+        {layerDrawerOpen && (
+          <div
+            className={`absolute top-full right-0 z-30 mt-2 w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md ${
+              dark
+                ? 'border-slate-700 bg-slate-950/95 text-slate-100'
+                : 'border-[#dfe5e7] bg-white/98 text-[#142024]'
+            }`}
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <span className="text-xs font-bold text-[#55646b]">
+                Karten-Layer (Open Data)
+              </span>
+              <button
+                type="button"
+                onClick={() => setLayerDrawerOpen(false)}
+                className={`rounded-md p-1 transition ${
+                  dark
+                    ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    : 'text-[#75848c] hover:bg-[#f2f5f6] hover:text-[#142024]'
+                }`}
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+            <div className="space-y-1">
+              {(
+                [
+                  {
+                    key: 'parking',
+                    label: 'Parkhäuser Ulm & NU',
+                    badge: `${snapshot.parking.length}`,
+                  },
+                  {
+                    key: 'baustellen',
+                    label: 'Baustellen (BEMaS BW)',
+                    badge: `${snapshot.roadworks.length}`,
+                  },
+                  {
+                    key: 'autobahn',
+                    label: 'Autobahn A7 / A8',
+                    badge: `${snapshot.autobahn.length}`,
+                  },
+                  {
+                    key: 'water',
+                    label: 'Donau & Hochwasser',
+                    badge: `${snapshot.floodGauges.length}`,
+                  },
+                  {
+                    key: 'climate',
+                    label: 'Feinstaub & Glatteis',
+                    badge: `${snapshot.airQuality.sensors.length}`,
+                  },
+                  {
+                    key: 'aircraft',
+                    label: 'Live-Flüge (ADS-B)',
+                    badge: layers.aircraft ? `${aircraft.length}` : 'aus',
+                    icon: Plane,
+                  },
+                  {
+                    key: 'terrain3d',
+                    label: '3D-Gelände (Höhenmodell)',
+                    badge: is3D ? 'DEM' : 'nur 3D',
+                    icon: Mountain,
+                  },
+                  {
+                    key: 'streetView',
+                    label: 'Street View (Mapillary)',
+                    badge: MAPILLARY_TOKEN ? '360°' : 'Token',
+                  },
+                ] as Array<{
+                  key: keyof MapLayerVisibility;
+                  label: string;
+                  badge: string;
+                }>
+              ).map((item) => {
+                const on = layers[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => toggleLayer(item.key)}
+                    className={`flex w-full items-center justify-between rounded-xl px-2.5 py-2 text-xs font-medium transition ${
+                      on
+                        ? dark
+                          ? 'bg-teal-500/15 text-teal-200'
+                          : 'bg-[#ebf5f3] text-[#0f6258]'
+                        : dark
+                          ? 'text-slate-400 hover:bg-slate-800/80'
+                          : 'text-[#4c5b63] hover:bg-[#f4f7f8]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span
+                        className={`h-2.5 w-2.5 rounded-full border ${
+                          on
+                            ? 'border-[#0f6258] bg-[#0f6258]'
+                            : 'border-[#b9c6cc] bg-transparent'
+                        }`}
+                      />
+                      {item.label}
+                    </span>
+                    <span className="text-[11px] font-semibold opacity-75 tabular-nums">
+                      {item.badge}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Bottom Floating Civic Summary Cards (Weather + AQI & Parking Total — matching friendly map UI) */}
+      {!hasBottomPopup && (
+        <div className="pointer-events-none absolute right-4 bottom-7 left-4 z-10 hidden items-stretch justify-between gap-3 md:flex">
+          {/* Weather + AQI Card */}
+          <div
+            className={`pointer-events-auto flex items-center rounded-2xl border px-4 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.11)] backdrop-blur-md ${
+              dark
+                ? 'border-slate-700/80 bg-slate-900/95 text-slate-100'
+                : 'border-[#e5eaeb] bg-white/96 text-[#142024]'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={onOpenClimate}
+              className="flex items-center gap-3 pr-5 text-left transition hover:opacity-80"
+              title="Klima- & Wetterdetails öffnen"
+            >
+              {weatherIcon}
+              <div>
+                <p
+                  className={`text-[11px] font-semibold ${
+                    dark ? 'text-slate-400' : 'text-[#64737b]'
+                  }`}
+                >
+                  Wetter
+                </p>
+                <p className="mt-0.5 text-[14px] font-bold tabular-nums">
+                  {snapshot.weather
+                    ? `${snapshot.weather.conditionLabelDe} · ${snapshot.weather.temperatureC
+                        .toFixed(1)
+                        .replace('.', ',')} °C`
+                    : 'Keine Wetterdaten'}
+                </p>
+              </div>
+            </button>
+
+            <div
+              className={`h-9 w-px shrink-0 ${
+                dark ? 'bg-slate-800' : 'bg-[#e6ecee]'
+              }`}
+            />
+
+            <button
+              type="button"
+              onClick={onOpenClimate}
+              className="flex items-center gap-3 pl-5 text-left transition hover:opacity-80"
+              title="Luftqualität & Feinstaub öffnen"
+            >
+              <Leaf className="h-6 w-6 text-[#169c6b]" strokeWidth={1.8} />
+              <div>
+                <p
+                  className={`text-[11px] font-semibold ${
+                    dark ? 'text-slate-400' : 'text-[#64737b]'
+                  }`}
+                >
+                  Luftqualität (AQI)
+                </p>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[14px] font-bold tabular-nums">
+                  <span>{snapshot.airQuality.aqiEu ?? '–'}</span>
+                  <span className="text-[#94a3b8]">·</span>
+                  <span
+                    className={`rounded-md px-2 py-0.5 text-xs font-semibold ${aqiBadgeCls}`}
+                  >
+                    {snapshot.airQuality.aqiLabelDe}
+                  </span>
+                </div>
+              </div>
+            </button>
+          </div>
+
+          {/* Parking Total Card */}
+          <button
+            type="button"
+            onClick={onOpenParking}
+            className={`pointer-events-auto flex items-center gap-3 rounded-2xl border px-4 py-2.5 text-left shadow-[0_8px_28px_rgba(15,23,42,0.11)] backdrop-blur-md transition ${
+              dark
+                ? 'border-slate-700/80 bg-slate-900/95 text-slate-100 hover:border-teal-500/50'
+                : 'border-[#e5eaeb] bg-white/96 text-[#142024] hover:border-[#b6dbd5] hover:bg-white'
+            }`}
+            title="Alle Parkhäuser in Ulm & Neu-Ulm anzeigen"
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1d6fd6] text-base font-extrabold text-white shadow-xs">
+              P
+            </span>
+            <div className="min-w-0">
+              <p
+                className={`text-[12px] font-semibold ${
+                  dark ? 'text-slate-300' : 'text-[#4c5b63]'
+                }`}
+              >
+                Parken{' '}
+                <span className="font-normal text-[#75848c]">(gesamt)</span>
+              </p>
+              <p className="mt-0.5 text-[15px] font-extrabold tabular-nums">
+                {snapshot.parkingTotals.totalVacant.toLocaleString('de-DE')}{' '}
+                <span className="font-normal text-[#55646b]">freie Plätze</span>
+              </p>
+            </div>
+            <ChevronRight
+              className={`ml-1 h-4 w-4 shrink-0 ${
+                dark ? 'text-slate-400' : 'text-[#75848c]'
+              }`}
+            />
+          </button>
+        </div>
+      )}
+
       {/* Street View Instruction / Status Banner */}
       {layers.streetView && !pickMode && (
-        <div className="pointer-events-none absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/70 bg-slate-950/90 px-4 py-1.5 text-xs font-semibold text-emerald-200 shadow-xl backdrop-blur">
+        <div className="pointer-events-none absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-[#b6dbd5] bg-white/96 px-4 py-1.5 text-xs font-semibold text-[#0f6258] shadow-lg backdrop-blur">
           {streetViewSearching ? (
             <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#0f6258]" />
               <span>Suche nächstes Straßenfoto...</span>
             </>
           ) : streetViewHint ? (
-            <span className="text-amber-300">{streetViewHint}</span>
+            <span className="text-amber-700">{streetViewHint}</span>
           ) : (
             <>
-              <Eye className="h-3.5 w-3.5 text-emerald-400" />
+              <Eye className="h-3.5 w-3.5 text-[#169c6b]" />
               <span>
                 Klicke auf eine grün markierte Straße für Straßenansicht
               </span>
@@ -1661,13 +1829,13 @@ export function TwinMap3D({
       {/* Map-Click Pick Banner (Origin or Destination) */}
       {pickMode && (
         <div
-          className={`absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-slate-900/95 px-4 py-2 text-xs font-semibold text-white shadow-xl ${
-            pickMode === 'origin' ? 'border-emerald-400' : 'border-cyan-400'
+          className={`absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-white/98 px-4 py-2 text-xs font-semibold text-[#142024] shadow-xl ${
+            pickMode === 'origin' ? 'border-[#169c6b]' : 'border-[#0f6258]'
           }`}
         >
           <Crosshair
             className={`h-4 w-4 ${
-              pickMode === 'origin' ? 'text-emerald-400' : 'text-cyan-400'
+              pickMode === 'origin' ? 'text-[#169c6b]' : 'text-[#0f6258]'
             }`}
           />
           <span>
@@ -1678,7 +1846,7 @@ export function TwinMap3D({
           <button
             type="button"
             onClick={onCancelPickMode}
-            className="ml-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] hover:bg-white/25"
+            className="ml-1 rounded-full bg-[#edf1f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#3b4b52] hover:bg-[#dfe5e7]"
           >
             Abbrechen
           </button>
@@ -1693,16 +1861,16 @@ export function TwinMap3D({
         !inspectedGauge &&
         !inspectedAir && (
           <div
-            className={`absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 shadow-2xl backdrop-blur-md ${
+            className={`absolute bottom-8 left-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-2 rounded-2xl border px-3.5 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] backdrop-blur-md ${
               dark
-                ? 'border-slate-700/90 bg-slate-950/90 text-slate-100'
-                : 'border-slate-200 bg-white/95 text-slate-900'
+                ? 'border-slate-700/90 bg-slate-950/95 text-slate-100'
+                : 'border-[#e5eaeb] bg-white/98 text-[#142024]'
             }`}
           >
             {/* Mode Switcher */}
             <div
               className={`flex items-center gap-0.5 rounded-xl p-0.5 ${
-                dark ? 'bg-slate-900' : 'bg-slate-100'
+                dark ? 'bg-slate-900' : 'bg-[#f2f5f6]'
               }`}
             >
               {(
@@ -1718,12 +1886,12 @@ export function TwinMap3D({
                     key={id}
                     type="button"
                     onClick={() => onChangeRouteProfile(id)}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                       active
-                        ? 'bg-cyan-500 text-slate-950'
+                        ? 'bg-[#0f6258] text-white'
                         : dark
                           ? 'text-slate-300 hover:bg-slate-800'
-                          : 'text-slate-600 hover:bg-white'
+                          : 'text-[#4c5b63] hover:bg-white'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" />
@@ -1734,27 +1902,33 @@ export function TwinMap3D({
             </div>
 
             {/* Distance & Duration */}
-            <div className="flex items-center gap-2 text-xs">
+            <div className="flex items-center gap-2 text-xs tabular-nums">
               {routeLoading ? (
-                <span className="inline-flex items-center gap-1.5 text-cyan-400">
+                <span className="inline-flex items-center gap-1.5 text-[#0f6258]">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   Berechne Straßenroute...
                 </span>
               ) : activeRoute ? (
                 <>
-                  <span className="inline-flex items-center gap-1 font-mono font-bold">
-                    <Route className="h-3.5 w-3.5 text-cyan-400" />
+                  <span className="inline-flex items-center gap-1 font-bold">
+                    <Route className="h-3.5 w-3.5 text-[#0f6258]" />
                     {(activeRoute.distanceMeters / 1000).toFixed(1).replace('.', ',')} km
                   </span>
-                  <span className="font-mono font-bold text-emerald-400">
+                  <span className="font-bold text-[#146c43]">
                     {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} Min
                   </span>
-                  <span className="hidden rounded bg-slate-700/40 px-1.5 py-0.5 font-mono text-[9px] text-slate-400 sm:inline">
+                  <span
+                    className={`hidden rounded px-1.5 py-0.5 text-[10px] font-medium sm:inline ${
+                      dark
+                        ? 'bg-slate-800 text-slate-400'
+                        : 'bg-[#f2f5f6] text-[#64737b]'
+                    }`}
+                  >
                     {activeRoute.provider === 'openrouteservice' ? 'ORS' : 'OSRM'}
                   </span>
                 </>
               ) : (
-                <span className="text-slate-400">Route nicht verfügbar</span>
+                <span className="text-[#75848c]">Route nicht verfügbar</span>
               )}
             </div>
 
@@ -1763,12 +1937,12 @@ export function TwinMap3D({
               <button
                 type="button"
                 onClick={onToggleRouteViaGarage}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                className={`rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
                   routeViaGarage
-                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                    ? 'border-[#b6dbd5] bg-[#ebf5f3] text-[#0f6258]'
                     : dark
                       ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
-                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                      : 'border-[#dfe5e7] bg-[#f8fafa] text-[#4c5b63] hover:bg-white'
                 }`}
                 title="Route über das beste bzw. gewählte Parkhaus führen"
               >
@@ -1789,7 +1963,7 @@ export function TwinMap3D({
                     duration: 600,
                   });
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/50 hover:bg-amber-500/30"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#fdedd5] px-2.5 py-1 text-xs font-semibold text-[#9a5412] transition hover:bg-[#fbe1b9]"
               >
                 <AlertTriangle className="h-3.5 w-3.5" />
                 {routeRoadworks.length}{' '}
@@ -1802,10 +1976,10 @@ export function TwinMap3D({
       {/* Inspector: Selected Garage */}
       {selectedRanked && (
         <div
-          className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
+          className={`absolute right-4 bottom-8 left-4 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
             dark
               ? 'border-slate-700 bg-slate-900/95 text-slate-100'
-              : 'border-slate-200 bg-white/98 text-slate-900'
+              : 'border-[#e5eaeb] bg-white/98 text-[#142024]'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
@@ -1815,17 +1989,17 @@ export function TwinMap3D({
                   {selectedRanked.facility.name}
                 </h4>
                 {selectedRanked.facility.city === 'neu-ulm' && (
-                  <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold text-indigo-300">
-                    NEU-ULM
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                    Neu-Ulm
                   </span>
                 )}
                 {selectedRanked.facility.id === topGarageId && (
-                  <span className="rounded-full bg-cyan-500 px-2 py-0.5 text-[10px] font-bold text-slate-950">
-                    TIPP
+                  <span className="rounded-md bg-[#ebf5f3] px-2 py-0.5 text-[10px] font-bold text-[#0f6258]">
+                    Empfehlung
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 flex items-center gap-1 text-xs text-slate-400">
+              <p className="mt-0.5 flex items-center gap-1 text-xs text-[#64737b]">
                 <MapPin className="h-3 w-3 shrink-0" />
                 <span className="truncate">{selectedRanked.facility.address}</span>
               </p>
@@ -1833,73 +2007,77 @@ export function TwinMap3D({
             <button
               type="button"
               onClick={() => onSelectGarage(null)}
-              className="rounded-lg p-1 text-slate-400 hover:text-white"
+              className={`rounded-lg p-1 transition ${
+                dark
+                  ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  : 'text-[#75848c] hover:bg-[#f2f5f6] hover:text-[#142024]'
+              }`}
             >
               <X className="h-4 w-4" />
             </button>
           </div>
 
           <div
-            className={`mt-3 grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center ${
-              dark ? 'bg-slate-800/80' : 'bg-slate-50'
+            className={`mt-3 grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center tabular-nums ${
+              dark ? 'bg-slate-800/80' : 'bg-[#f6f8f8]'
             }`}
           >
             <div>
-              <p className="text-[10px] font-medium text-slate-400 uppercase">
+              <p className="text-[11px] font-medium text-[#64737b]">
                 {selectedRanked.facility.hasRealtime ? 'Frei' : 'Kapazität'}
               </p>
-              <p className="font-mono text-lg font-bold">
+              <p className="text-lg font-bold">
                 {selectedRanked.facility.hasRealtime &&
                 selectedRanked.facility.vacant !== null
                   ? selectedRanked.facility.vacant
                   : selectedRanked.facility.total}
               </p>
-              <p className="font-mono text-[10px] text-slate-400">
+              <p className="text-[10px] text-[#75848c]">
                 {selectedRanked.facility.hasRealtime
                   ? `von ${selectedRanked.facility.total}`
                   : 'ohne Live-API'}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-medium text-slate-400 uppercase">
+              <p className="text-[11px] font-medium text-[#64737b]">
                 {selectedRanked.driveMinutes !== null ? 'Anfahrt' : 'Auslastung'}
               </p>
-              <p className="font-mono text-lg font-bold">
+              <p className="text-lg font-bold">
                 {selectedRanked.driveMinutes !== null
                   ? `~${selectedRanked.driveMinutes}m`
                   : selectedRanked.facility.occupancyPct !== null
                     ? `${selectedRanked.facility.occupancyPct}%`
                     : 'k. A.'}
               </p>
-              <p className="font-mono text-[10px] text-slate-400">
+              <p className="text-[10px] text-[#75848c]">
                 {selectedRanked.driveDistanceMeters !== null
-                  ? `${(selectedRanked.driveDistanceMeters / 1000).toFixed(1)} km`
+                  ? `${(selectedRanked.driveDistanceMeters / 1000).toFixed(1).replace('.', ',')} km`
                   : 'Live-Stand'}
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-medium text-slate-400 uppercase">
-                Fußweg
-              </p>
-              <p className="font-mono text-lg font-bold">
-                ~{selectedRanked.walkMinutes}m
-              </p>
-              <p className="font-mono text-[10px] text-slate-400">
+              <p className="text-[11px] font-medium text-[#64737b]">Fußweg</p>
+              <p className="text-lg font-bold">~{selectedRanked.walkMinutes}m</p>
+              <p className="text-[10px] text-[#75848c]">
                 {selectedRanked.distanceMeters} m
               </p>
             </div>
           </div>
 
-          <p className="mt-2 text-xs text-slate-400">{selectedRanked.reason}</p>
+          <p className="mt-2 text-xs text-[#55646b]">{selectedRanked.reason}</p>
           {selectedRanked.facility.note && (
-            <p className="mt-1 flex items-center gap-1 text-[11px] text-amber-400">
+            <p className="mt-1 flex items-center gap-1 text-[11px] text-amber-700">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
               {selectedRanked.facility.note}
             </p>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/40 pt-2.5">
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+          <div
+            className={`mt-3 flex flex-wrap items-center justify-between gap-2 border-t pt-2.5 ${
+              dark ? 'border-slate-800' : 'border-[#edf1f2]'
+            }`}
+          >
+            <span className="inline-flex items-center gap-1 text-[11px] text-[#75848c]">
               {selectedRanked.facility.hasRealtime ? (
                 <>
                   <Clock className="h-3 w-3" /> vor{' '}
@@ -1919,7 +2097,7 @@ export function TwinMap3D({
                   onRouteToGarage(selectedRanked.facility);
                   onSelectGarage(null);
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#0f6258] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0c5048]"
               >
                 <Route className="h-3 w-3" />
                 Als Ziel
@@ -1935,7 +2113,7 @@ export function TwinMap3D({
                 className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                   dark
                     ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
-                    : 'border-slate-300 bg-slate-50 text-slate-700'
+                    : 'border-[#dfe5e7] bg-[#f8fafa] text-[#27373e] hover:bg-white'
                 }`}
               >
                 Maps
@@ -1949,20 +2127,20 @@ export function TwinMap3D({
       {/* Inspector: Regional Baustelle (BEMaS BW) */}
       {inspectedRoadwork && !selectedRanked && (
         <div
-          className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
+          className={`absolute right-4 bottom-8 left-4 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
             dark
               ? 'border-slate-700 bg-slate-900/95 text-slate-100'
-              : 'border-slate-200 bg-white/98 text-slate-900'
+              : 'border-[#e5eaeb] bg-white/98 text-[#142024]'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
                 <span
-                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                  className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                     inspectedRoadwork.severity === 'closure'
-                      ? 'bg-rose-500 text-white'
-                      : 'bg-amber-500 text-slate-950'
+                      ? 'bg-[#fee2e2] text-[#991b1b]'
+                      : 'bg-[#fdedd5] text-[#9a5412]'
                   }`}
                 >
                   <Construction className="h-3 w-3" />
@@ -1970,30 +2148,34 @@ export function TwinMap3D({
                     ? 'Vollsperrung'
                     : 'Baustelle'}
                 </span>
-                <span className="font-mono text-xs font-bold text-cyan-400">
+                <span className="font-mono text-xs font-bold text-[#0f6258]">
                   {inspectedRoadwork.road}
                 </span>
               </div>
               <h4 className="mt-1.5 text-sm font-bold">{inspectedRoadwork.title}</h4>
               {inspectedRoadwork.description && (
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                <p className="mt-1 text-xs leading-relaxed text-[#55646b]">
                   {inspectedRoadwork.description}
                 </p>
               )}
               {(inspectedRoadwork.startDate || inspectedRoadwork.endDate) && (
-                <p className="mt-2 font-mono text-[11px] text-slate-300">
+                <p className="mt-2 text-[11px] font-medium text-[#4c5b63] tabular-nums">
                   Zeitraum: {formatGermanDate(inspectedRoadwork.startDate) ?? 'aktiv'} –{' '}
                   {formatGermanDate(inspectedRoadwork.endDate) ?? 'offen'}
                 </p>
               )}
-              <p className="mt-1 text-[10px] text-slate-500">
+              <p className="mt-1 text-[10px] text-[#75848c]">
                 Quelle: MobiData BW / SVZ-BW BEMaS ({inspectedRoadwork.source})
               </p>
             </div>
             <button
               type="button"
               onClick={() => setInspectedRoadwork(null)}
-              className="rounded-lg p-1 text-slate-400 hover:text-white"
+              className={`rounded-lg p-1 transition ${
+                dark
+                  ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                  : 'text-[#75848c] hover:bg-[#f2f5f6] hover:text-[#142024]'
+              }`}
             >
               <X className="h-4 w-4" />
             </button>
@@ -2006,17 +2188,17 @@ export function TwinMap3D({
         !selectedRanked &&
         !inspectedRoadwork && (
           <div
-            className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-sm rounded-2xl border p-3.5 shadow-2xl backdrop-blur ${
+            className={`absolute right-4 bottom-8 left-4 z-20 mx-auto max-w-sm rounded-2xl border p-3.5 shadow-2xl backdrop-blur ${
               dark
                 ? 'border-slate-700 bg-slate-900/95 text-slate-100'
-                : 'border-slate-200 bg-white/98 text-slate-900'
+                : 'border-[#e5eaeb] bg-white/98 text-[#142024]'
             }`}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 text-xs">
                 {inspectedAutobahn && (
                   <>
-                    <p className="font-bold text-amber-400">
+                    <p className="font-bold text-[#9a5412]">
                       {inspectedAutobahn.road} ·{' '}
                       {inspectedAutobahn.kind === 'warning'
                         ? 'Verkehrswarnung'
@@ -2024,7 +2206,7 @@ export function TwinMap3D({
                     </p>
                     <p className="mt-1 font-semibold">{inspectedAutobahn.title}</p>
                     {inspectedAutobahn.subtitle && (
-                      <p className="mt-0.5 text-slate-400">
+                      <p className="mt-0.5 text-[#64737b]">
                         {inspectedAutobahn.subtitle}
                       </p>
                     )}
@@ -2032,28 +2214,28 @@ export function TwinMap3D({
                 )}
                 {inspectedGauge && (
                   <>
-                    <p className="font-bold text-cyan-400">
+                    <p className="font-bold text-[#0f6258]">
                       Pegel {inspectedGauge.name} ({inspectedGauge.water})
                     </p>
                     <p className="mt-1">
                       {inspectedGauge.stateClassName} (Meldestufe{' '}
                       {inspectedGauge.lhpClass})
                     </p>
-                    <p className="mt-0.5 text-slate-400">
+                    <p className="mt-0.5 text-[#64737b]">
                       Stand: {inspectedGauge.timestamp}
                     </p>
                   </>
                 )}
                 {inspectedAir && (
                   <>
-                    <p className="font-bold text-emerald-400">
+                    <p className="font-bold text-[#146c43]">
                       Sensor.Community #{inspectedAir.id}
                     </p>
-                    <p className="mt-1 font-mono">
+                    <p className="mt-1 tabular-nums">
                       PM2.5: {inspectedAir.pm25 ?? '–'} µg/m³ · PM10:{' '}
                       {inspectedAir.pm10 ?? '–'} µg/m³
                     </p>
-                    <p className="mt-0.5 text-slate-400">
+                    <p className="mt-0.5 text-[#64737b]">
                       Messzeit: {inspectedAir.timestamp} UTC
                     </p>
                   </>
@@ -2066,7 +2248,11 @@ export function TwinMap3D({
                   setInspectedGauge(null);
                   setInspectedAir(null);
                 }}
-                className="rounded-lg p-1 text-slate-400 hover:text-white"
+                className={`rounded-lg p-1 transition ${
+                  dark
+                    ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                    : 'text-[#75848c] hover:bg-[#f2f5f6] hover:text-[#142024]'
+                }`}
               >
                 <X className="h-4 w-4" />
               </button>

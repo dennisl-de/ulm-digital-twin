@@ -166,34 +166,34 @@ export function MapillaryViewer({
 
   return (
     <div
-      className={`absolute right-3 bottom-9 z-30 flex flex-col overflow-hidden rounded-2xl border shadow-2xl transition-all duration-200 ${
+      className={`absolute right-3 bottom-24 z-30 flex flex-col overflow-hidden rounded-2xl border shadow-2xl transition-all duration-200 ${
         expanded
           ? 'left-3 h-[68%] sm:left-auto sm:w-[720px] sm:max-w-[calc(100%-24px)]'
           : 'left-3 h-[265px] sm:left-auto sm:w-[410px] sm:h-[290px]'
       } ${
         dark
-          ? 'border-emerald-500/45 bg-slate-950/95 text-slate-100'
-          : 'border-slate-300 bg-white text-slate-900'
+          ? 'border-teal-500/45 bg-slate-950/95 text-slate-100'
+          : 'border-[#dfe5e7] bg-white text-[#142024]'
       }`}
     >
       {/* Header Bar */}
       <div
-        className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-1.5 text-xs ${
+        className={`flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2 text-xs ${
           dark
             ? 'border-slate-800 bg-slate-900/95'
-            : 'border-slate-200 bg-slate-50'
+            : 'border-[#e5eaeb] bg-[#f8fafa]'
         }`}
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          <Compass className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+          <Compass className="h-3.5 w-3.5 shrink-0 text-[#0f6258]" />
           <span className="truncate font-bold">Street View (Mapillary)</span>
           {meta.isPano && (
-            <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 font-mono text-[9px] font-bold text-emerald-300">
+            <span className="rounded bg-[#ebf5f3] px-1.5 py-0.5 text-[10px] font-bold text-[#0f6258]">
               360°
             </span>
           )}
           {dateLabel && (
-            <span className="hidden items-center gap-1 font-mono text-[10px] text-slate-400 sm:inline-flex">
+            <span className="hidden items-center gap-1 text-[11px] text-[#75848c] sm:inline-flex">
               <Calendar className="h-3 w-3" />
               {dateLabel}
             </span>
@@ -205,7 +205,11 @@ export function MapillaryViewer({
             type="button"
             onClick={() => setExpanded((v) => !v)}
             title={expanded ? 'Verkleinern' : 'Vergrößern'}
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className={`rounded-lg p-1 transition ${
+              dark
+                ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                : 'text-[#64737b] hover:bg-[#e7ecee] hover:text-[#142024]'
+            }`}
           >
             {expanded ? (
               <Minimize2 className="h-3.5 w-3.5" />
@@ -217,7 +221,11 @@ export function MapillaryViewer({
             type="button"
             onClick={onClose}
             title="Street View schließen"
-            className="rounded-lg p-1 text-slate-400 transition hover:bg-slate-800 hover:text-white"
+            className={`rounded-lg p-1 transition ${
+              dark
+                ? 'text-slate-400 hover:bg-slate-800 hover:text-white'
+                : 'text-[#64737b] hover:bg-[#e7ecee] hover:text-[#142024]'
+            }`}
           >
             <X className="h-3.5 w-3.5" />
           </button>

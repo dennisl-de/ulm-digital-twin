@@ -1,50 +1,78 @@
 'use client';
 
+import { useState, type ReactNode } from 'react';
 import type { MapTheme, StressIndexResult, StressLevel } from '@/lib/types';
-import { AlertTriangle, ShieldCheck } from 'lucide-react';
+import {
+  Bus,
+  Cloud,
+  Info,
+  ParkingSquare,
+} from 'lucide-react';
 
 const LEVEL_STYLES: Record<
   StressLevel,
   { stroke: string; badgeDark: string; badgeLight: string }
 > = {
   entspannt: {
-    stroke: '#10b981',
-    badgeDark: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
-    badgeLight: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+    stroke: '#169c6b',
+    badgeDark: 'bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/35',
+    badgeLight: 'bg-[#e5f6ed] text-[#146c43]',
   },
   belebt: {
-    stroke: '#f59e0b',
-    badgeDark: 'border-amber-500/40 bg-amber-500/15 text-amber-300',
-    badgeLight: 'border-amber-200 bg-amber-50 text-amber-800',
+    stroke: '#eab308',
+    badgeDark: 'bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/35',
+    badgeLight: 'bg-[#fef3c7] text-[#92580c]',
   },
   angespannt: {
-    stroke: '#f97316',
-    badgeDark: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
-    badgeLight: 'border-orange-200 bg-orange-50 text-orange-800',
+    stroke: '#f09427',
+    badgeDark: 'bg-orange-500/15 text-orange-300 ring-1 ring-orange-500/35',
+    badgeLight: 'bg-[#fdedd5] text-[#9a5412]',
   },
   peak: {
-    stroke: '#ef4444',
-    badgeDark: 'border-rose-500/40 bg-rose-500/15 text-rose-300',
-    badgeLight: 'border-rose-200 bg-rose-50 text-rose-800',
+    stroke: '#dc3e3e',
+    badgeDark: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/35',
+    badgeLight: 'bg-[#fee2e2] text-[#991b1b]',
   },
 };
 
 function componentBarColor(score: number): string {
-  if (score < 35) return 'bg-emerald-500';
-  if (score < 65) return 'bg-amber-500';
-  if (score < 85) return 'bg-orange-500';
-  return 'bg-rose-500';
+  if (score < 35) return 'bg-[#169c6b]';
+  if (score < 60) return 'bg-[#ecc94b]';
+  if (score < 75) return 'bg-[#f09427]';
+  if (score < 88) return 'bg-[#ea7626]';
+  return 'bg-[#dc3e3e]';
+}
+
+function ComponentIcon({
+  compKey,
+  dark,
+}: {
+  compKey: 'parking' | 'transit' | 'weather';
+  dark: boolean;
+}) {
+  const cls = `h-5 w-5 shrink-0 ${dark ? 'text-slate-300' : 'text-[#2c3a40]'}`;
+  if (compKey === 'parking') return <ParkingSquare className={cls} strokeWidth={1.75} />;
+  if (compKey === 'transit') return <Bus className={cls} strokeWidth={1.75} />;
+  return <Cloud className={cls} strokeWidth={1.75} />;
 }
 
 interface StressGaugeProps {
   stressIndex: StressIndexResult;
   theme: MapTheme;
+  recommendationSlot?: ReactNode;
+  footerSlot?: ReactNode;
 }
 
-export function StressGauge({ stressIndex, theme }: StressGaugeProps) {
-  const dark = theme !== 'daylight';
+export function StressGauge({
+  stressIndex,
+  theme,
+  recommendationSlot,
+  footerSlot,
+}: StressGaugeProps) {
+  const [showInfo, setShowInfo] = useState(false);
+  const dark = theme === 'dark';
   const style = LEVEL_STYLES[stressIndex.level];
-  const radius = 56;
+  const radius = 74;
   const circumference = Math.PI * radius;
   const progress = Math.max(0, Math.min(100, stressIndex.score)) / 100;
   const dashOffset = circumference * (1 - progress);
@@ -52,120 +80,170 @@ export function StressGauge({ stressIndex, theme }: StressGaugeProps) {
 
   return (
     <section
-      className={`rounded-2xl border p-4 shadow-xs ${
+      className={`rounded-2xl border p-4 transition-colors ${
         dark
-          ? 'border-slate-800 bg-slate-900/90 text-slate-100'
-          : 'border-slate-200/90 bg-white text-slate-900'
+          ? 'border-slate-800 bg-slate-900/95 text-slate-100'
+          : 'border-[#e5eaeb] bg-white text-[#142024] shadow-[0_2px_14px_rgba(15,23,42,0.05)]'
       }`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
-            Ulm/Neu-Ulm Stress-Index
-          </p>
-          <p className="mt-0.5 text-xs text-slate-400">
-            Live-Parkdruck · SWU-Bus-Takt · DWD-Wetter
-          </p>
-        </div>
-        <span
-          className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-            stressIndex.confidence === 'high'
-              ? dark
-                ? 'border-slate-700 bg-slate-800 text-slate-300'
-                : 'border-slate-200 bg-slate-50 text-slate-700'
-              : 'border-amber-500/40 bg-amber-500/15 text-amber-400'
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-[16px] font-bold tracking-tight">
+          Ulm/Neu-Ulm Stress-Index
+        </h2>
+        <button
+          type="button"
+          onClick={() => setShowInfo((v) => !v)}
+          aria-label="Details zum Stress-Index anzeigen"
+          title={`Datenqualität: ${activeCount}/3 Live-Quellen aktiv`}
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-full transition ${
+            dark
+              ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-200'
+              : 'text-[#7b8a91] hover:bg-[#f2f5f6] hover:text-[#142024]'
           }`}
         >
-          {stressIndex.confidence === 'high' ? (
-            <ShieldCheck className="h-3.5 w-3.5 text-cyan-400" />
-          ) : (
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-          )}
-          {activeCount}/3
-        </span>
+          <Info className="h-4 w-4" />
+        </button>
       </div>
 
-      <div className="mt-3 flex items-center gap-4">
-        <div className="relative flex h-[80px] w-[136px] shrink-0 items-end justify-center">
+      {showInfo && (
+        <div
+          className={`mt-2 rounded-xl border px-3 py-2 text-xs leading-relaxed ${
+            dark
+              ? 'border-slate-800 bg-slate-950/70 text-slate-300'
+              : 'border-[#e5eaeb] bg-[#f7f9fa] text-[#526067]'
+          }`}
+        >
+          Gewichteter Live-Index aus {activeCount}/3 offenen Quellen: Parkdruck
+          (parken-in-ulm.de), SWU-Takt &amp; Bus-Stau (CC-0) sowie DWD-Wetter.
+        </div>
+      )}
+
+      {/* Centered Semi-Circular Gauge */}
+      <div className="mt-1.5 flex flex-col items-center">
+        <div className="relative flex h-[96px] w-[180px] items-end justify-center">
           <svg
-            viewBox="0 0 136 78"
+            viewBox="0 0 180 98"
             className="h-full w-full overflow-visible"
             aria-label={`Stress-Index ${stressIndex.score} von 100`}
           >
             <path
-              d="M 12 70 A 56 56 0 0 1 124 70"
+              d="M 16 88 A 74 74 0 0 1 164 88"
               fill="none"
-              stroke={dark ? '#1e293b' : '#e2e8f0'}
-              strokeWidth="11"
+              stroke={dark ? '#1e293b' : '#e7ecee'}
+              strokeWidth="13"
               strokeLinecap="round"
             />
             <path
-              d="M 12 70 A 56 56 0 0 1 124 70"
+              d="M 16 88 A 74 74 0 0 1 164 88"
               fill="none"
               stroke={style.stroke}
-              strokeWidth="11"
+              strokeWidth="13"
               strokeLinecap="round"
               strokeDasharray={circumference}
               strokeDashoffset={dashOffset}
               className="transition-all duration-700 ease-out"
             />
           </svg>
-          <div className="absolute bottom-1 flex flex-col items-center">
-            <span className="font-mono text-3xl font-bold tracking-tight">
+          <div className="absolute bottom-1 flex items-baseline gap-0.5 tabular-nums">
+            <span className="text-[34px] leading-none font-extrabold tracking-tight">
               {stressIndex.score}
             </span>
-            <span className="text-[10px] font-medium text-slate-400">von 100</span>
+            <span
+              className={`text-base font-medium ${
+                dark ? 'text-slate-400' : 'text-[#64737b]'
+              }`}
+            >
+              /100
+            </span>
           </div>
         </div>
 
-        <div className="min-w-0 flex-1">
-          <span
-            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-              dark ? style.badgeDark : style.badgeLight
-            }`}
-          >
-            {stressIndex.label}
-          </span>
-          <p className={`mt-2 text-xs leading-relaxed ${dark ? 'text-slate-300' : 'text-slate-600'}`}>
-            {stressIndex.summary}
-          </p>
-        </div>
+        <span
+          className={`mt-1 inline-flex items-center rounded-lg px-3 py-0.5 text-xs font-semibold ${
+            dark ? style.badgeDark : style.badgeLight
+          }`}
+        >
+          {stressIndex.label}
+        </span>
+
+        <p
+          className={`mt-2 text-center text-xs leading-snug ${
+            dark ? 'text-slate-300' : 'text-[#55646b]'
+          }`}
+        >
+          {stressIndex.summary}
+        </p>
       </div>
 
-      <div
-        className={`mt-4 space-y-2.5 border-t pt-3 ${
-          dark ? 'border-slate-800' : 'border-slate-100'
-        }`}
-      >
+      {/* Component Breakdown */}
+      <div className="mt-3.5 space-y-2.5">
         {stressIndex.components.map((comp) => (
-          <div key={comp.key}>
-            <div className="flex items-center justify-between text-xs">
-              <span className={`font-medium ${dark ? 'text-slate-200' : 'text-slate-700'}`}>
-                {comp.label}{' '}
-                <span className="font-mono text-[11px] font-normal text-slate-400">
-                  ({Math.round(comp.effectiveWeight * 100)} %)
+          <div key={comp.key} className="flex items-start gap-2.5">
+            <div className="mt-0.5">
+              <ComponentIcon compKey={comp.key} dark={dark} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                <span
+                  className={`truncate font-semibold ${
+                    dark ? 'text-slate-100' : 'text-[#1c2a30]'
+                  }`}
+                >
+                  {comp.label}
                 </span>
-              </span>
-              <span className="font-mono text-xs font-bold">
-                {comp.available ? `${comp.score}/100` : 'Offline'}
-              </span>
-            </div>
-            <div
-              className={`mt-1 h-1.5 w-full overflow-hidden rounded-full ${
-                dark ? 'bg-slate-800' : 'bg-slate-100'
-              }`}
-            >
+                <span className="shrink-0 tabular-nums">
+                  {comp.available ? (
+                    <>
+                      <strong className="font-bold">{comp.score}</strong>
+                      <span
+                        className={`text-xs ${
+                          dark ? 'text-slate-400' : 'text-[#6f7e86]'
+                        }`}
+                      >
+                        /100
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs text-slate-400">Offline</span>
+                  )}
+                </span>
+              </div>
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  comp.available ? componentBarColor(comp.score) : 'bg-slate-500'
+                className={`mt-1 h-1.5 w-full overflow-hidden rounded-full ${
+                  dark ? 'bg-slate-800' : 'bg-[#edf1f2]'
                 }`}
-                style={{ width: `${comp.available ? Math.max(4, comp.score) : 0}%` }}
-              />
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-500 ${
+                    comp.available ? componentBarColor(comp.score) : 'bg-slate-400'
+                  }`}
+                  style={{ width: `${comp.available ? Math.max(4, comp.score) : 0}%` }}
+                />
+              </div>
+              <p
+                className={`mt-0.5 text-[10.5px] leading-snug ${
+                  dark ? 'text-slate-400' : 'text-[#75848c]'
+                }`}
+              >
+                {comp.detail}
+              </p>
             </div>
-            <p className="mt-0.5 text-[11px] text-slate-400">{comp.detail}</p>
           </div>
         ))}
       </div>
+
+      {recommendationSlot && <div className="mt-3.5">{recommendationSlot}</div>}
+
+      {footerSlot && (
+        <div
+          className={`mt-3 border-t pt-3 ${
+            dark ? 'border-slate-800' : 'border-[#edf1f2]'
+          }`}
+        >
+          {footerSlot}
+        </div>
+      )}
     </section>
   );
 }
