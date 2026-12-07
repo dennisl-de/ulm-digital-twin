@@ -111,23 +111,6 @@ function createDaylight3DStyle(base: StyleSpecification): StyleSpecification {
   return cloned;
 }
 
-function buildCircleGeoJson(lat: number, lon: number, radiusMeters: number) {
-  const steps = 48;
-  const coords: [number, number][] = [];
-  const earthR = 6371000;
-  const latRad = (lat * Math.PI) / 180;
-  for (let i = 0; i <= steps; i++) {
-    const angle = (i / steps) * 2 * Math.PI;
-    const dLat = (radiusMeters * Math.cos(angle)) / earthR;
-    const dLon = (radiusMeters * Math.sin(angle)) / (earthR * Math.cos(latRad));
-    coords.push([lon + (dLon * 180) / Math.PI, lat + (dLat * 180) / Math.PI]);
-  }
-  return {
-    type: 'FeatureCollection' as const,
-    features: [{ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: [coords] } }],
-  };
-}
-
 function buildRouteLineGeoJson(
   origin: OriginPoint | null,
   via: { lat: number; lon: number } | null,
@@ -238,29 +221,6 @@ export function TwinMap3D({
   // Helper to ensure overlay GeoJSON sources & layers exist after every style load
   const attachOverlayLayers = (map: maplibregl.Map) => {
     const dest = ULM_DESTINATIONS[destinationId];
-    if (!map.getSource('walk-radius')) {
-      map.addSource('walk-radius', {
-        type: 'geojson',
-        data: buildCircleGeoJson(dest.lat, dest.lon, 550),
-      });
-      map.addLayer({
-        id: 'walk-radius-fill',
-        type: 'fill',
-        source: 'walk-radius',
-        paint: { 'fill-color': '#06b6d4', 'fill-opacity': 0.09 },
-      });
-      map.addLayer({
-        id: 'walk-radius-line',
-        type: 'line',
-        source: 'walk-radius',
-        paint: {
-          'line-color': '#06b6d4',
-          'line-width': 1.5,
-          'line-dasharray': [4, 3],
-          'line-opacity': 0.65,
-        },
-      });
-    }
     if (!map.getSource('origin-route')) {
       map.addSource('origin-route', {
         type: 'geojson',
@@ -463,7 +423,7 @@ export function TwinMap3D({
     };
   }, [showAircraft]);
 
-  // Update GeoJSON overlay sources (walk radius + origin route)
+  // Update GeoJSON overlay sources (origin route when active)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleLoaded) return;
@@ -474,9 +434,6 @@ export function TwinMap3D({
         ?.facility ?? null;
 
     const showMobilityOverlays = lens === 'mobility' || lens === 'mining';
-    const walkSrc = map.getSource('walk-radius') as GeoJSONSource | undefined;
-    if (walkSrc) walkSrc.setData(buildCircleGeoJson(dest.lat, dest.lon, 550));
-
     const routeSrc = map.getSource('origin-route') as GeoJSONSource | undefined;
     if (routeSrc) {
       routeSrc.setData(
@@ -487,19 +444,6 @@ export function TwinMap3D({
               dest
             )
           : { type: 'FeatureCollection', features: [] }
-      );
-    }
-
-    if (map.getLayer('walk-radius-fill')) {
-      map.setLayoutProperty(
-        'walk-radius-fill',
-        'visibility',
-        showMobilityOverlays ? 'visible' : 'none'
-      );
-      map.setLayoutProperty(
-        'walk-radius-line',
-        'visibility',
-        showMobilityOverlays ? 'visible' : 'none'
       );
     }
   }, [styleLoaded, lens, destinationId, origin, selectedGarageId, topGarageId, rankedParking]);
@@ -522,17 +466,18 @@ export function TwinMap3D({
     // --- LENS: MOBILITY / MINING ---
     if (lens === 'mobility' || lens === 'mining') {
       const dest = ULM_DESTINATIONS[destinationId];
-      const destEl = document.createElement('div');
-      destEl.className = 'flex flex-col items-center pointer-events-none select-none';
-      destEl.innerHTML = `
-        <div style="background:#06b6d4;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(6,182,212,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
-          Ziel: ${dest.shortName}
-        </div>
-        <div style="width:10px;height:10px;border-radius:999px;background:#06b6d4;border:2px solid #fff;margin-top:3px;"></div>
-      `;
-      addMarker(destEl, dest.lon, dest.lat, 'bottom');
-
+      // Only show Start & Ziel pins when the user actively selected a Start point
       if (origin) {
+        const destEl = document.createElement('div');
+        destEl.className = 'flex flex-col items-center pointer-events-none select-none';
+        destEl.innerHTML = `
+          <div style="background:#06b6d4;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(6,182,212,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
+            Ziel: ${dest.shortName}
+          </div>
+          <div style="width:10px;height:10px;border-radius:999px;background:#06b6d4;border:2px solid #fff;margin-top:3px;"></div>
+        `;
+        addMarker(destEl, dest.lon, dest.lat, 'bottom');
+
         const origEl = document.createElement('div');
         origEl.className = 'flex flex-col items-center pointer-events-none select-none';
         origEl.innerHTML = `
@@ -548,7 +493,6 @@ export function TwinMap3D({
         const f = item.facility;
         const c = parkingColors(f.status);
         const isSelected = f.id === selectedGarageId;
-        const isTop = f.id === topGarageId;
 
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -564,10 +508,13 @@ export function TwinMap3D({
           font-size:${isSelected ? '12px' : '11px'};
           font-weight:800;
           cursor:pointer;
-          z-index:${isSelected ? '20' : isTop ? '12' : '5'};
+          z-index:${isSelected ? '20' : '5'};
         `;
-        const val = f.hasRealtime && f.vacant !== null ? String(f.vacant) : 'NU';
-        btn.innerHTML = `<span style="opacity:0.85;">P</span><span>${val}</span>${isTop && !isSelected ? '<span style="font-size:9px;background:rgba(255,255,255,0.22);padding:0 4px;border-radius:99px;">TIPP</span>' : ''}`;
+        if (f.hasRealtime && f.vacant !== null) {
+          btn.innerHTML = `<span style="opacity:0.85;">P</span><span>${f.vacant}</span>`;
+        } else {
+          btn.innerHTML = `<span style="font-family:sans-serif;font-weight:700;">Parkhaus</span>`;
+        }
         btn.addEventListener('click', (ev) => {
           if (isPickingRef.current) return;
           ev.stopPropagation();
@@ -575,35 +522,6 @@ export function TwinMap3D({
           onSelectGarage(f.id);
         });
         addMarker(btn, f.lon, f.lat);
-      }
-
-      for (const hub of snapshot.transit.hubs) {
-        const isSelected = hub.stopNumber === selectedHubNumber;
-        const dotColor =
-          hub.busTrafficState === 'frei'
-            ? '#10b981'
-            : hub.busTrafficState === 'zaeh'
-              ? '#f59e0b'
-              : '#ef4444';
-
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.style.cssText = `
-          display:inline-flex;align-items:center;gap:5px;
-          padding:3px 7px;border-radius:8px;
-          background:${isSelected ? '#06b6d4' : dark ? 'rgba(15,23,42,0.92)' : 'rgba(255,255,255,0.95)'};
-          color:${isSelected ? '#020617' : dark ? '#e2e8f0' : '#0f172a'};
-          border:1.5px solid ${hub.busTrafficState === 'stau' ? '#ef4444' : hub.city === 'neu-ulm' ? '#818cf8' : '#334155'};
-          box-shadow:0 2px 10px rgba(0,0,0,0.3);
-          font-size:10px;font-weight:800;cursor:pointer;
-        `;
-        btn.innerHTML = `<span style="width:7px;height:7px;border-radius:999px;background:${dotColor};display:inline-block;"></span><span>${hub.stopCode}</span>`;
-        btn.addEventListener('click', (ev) => {
-          if (isPickingRef.current) return;
-          ev.stopPropagation();
-          onSelectHub(hub.stopNumber);
-        });
-        addMarker(btn, hub.lon, hub.lat);
       }
 
       // Autobahn A7 / A8 markers

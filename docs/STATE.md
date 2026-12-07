@@ -1,17 +1,16 @@
 # State — Ulm & Neu-Ulm Digital Twin
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** M1 Complete — UlmMining Collector (Zstd Parquet + GitHub Actions) & 3D MapLibre Twin Web App
+- **Current Milestone:** M1 Shipped & Cleaned (v1 ready to push) → M2 Planned (v2 Roadmap in `docs/tasks/001–004`)
 - **Last Updated:** 2026-12-07
 
-## Completed
-- Live open-data inventory across Ulm & Neu-Ulm verified (7 live green feed groups + transparent Neu-Ulm/sensor gap documentation).
-- `collector/` (*UlmMining*): Python 3.12 (`uv`), Pydantic v2, idempotent Zstd monthly Parquet writer + `data/latest-summary.json`, `ruff` + `pytest` passing, live harvests verified.
-- `.github/workflows/harvest.yml`: 15-min automated harvest cron ready for public GitHub repo (0 €/month).
-- `web/` (*Donau-Zwilling 3D*): Next.js App Router + TypeScript strict + MapLibre GL 3D buildings (OpenFreeMap `liberty`), Dark Ops 3D ↔ Daylight Civic switch, 5 camera presets, Start→Ziel + GPS + Nominatim + SWU Bus Delay Radar, 4 lenses (`Mobilität`, `Donau`, `Klima`, `UlmMining`), optional live aircraft toggle (`adsb.lol`).
-- Full verification passed (`uv run ruff check`, `uv run pytest`, `npm run check`, `npm run probe`, full-stack E2E).
+## Completed (M1 / v1)
+- `collector/` (*UlmMining*): Python 3.12 (`uv`), Pydantic v2, idempotent Zstd Parquet archive + `data/latest-summary.json`, `.github/workflows/harvest.yml` (15-min cron, 0 €).
+- `web/` (*Ulm & Neu-Ulm 3D Twin*): Next.js App Router + MapLibre GL 3D buildings, Dark Ops 3D ↔ Daylight switch, 4 lenses, Start→Ziel + GPS + Nominatim + SWU Bus Delay Radar.
+- v1 map clutter cleanup applied (removed SWU map boxes, default Münsterplatz pin & 550m circle; Neu-Ulm markers labeled `Parkhaus`).
 
-## Next Up
-1. Create a public GitHub repo & push `main` to activate the 15-min *UlmMining* GitHub Actions archive.
-2. Deploy `web/` on Vercel Free Tier (`Root Directory = web`, set `ULMMINING_DATA_BASE_URL`).
-3. Optional cleanup: delete `sandbox/ulm-pulse` once comfortable with `active/ulm-digital-twin`.
+## Queued Tasks for M2 (Ready for Smart-Delegation in Fresh Chat)
+1. `docs/tasks/001-animated-road-routing.md` — Real A→B street routing (OpenRouteService / OSRM) + 750 ms animated glow line.
+2. `docs/tasks/002-ulm-neu-ulm-baustellen.md` — BEMaS BW (Ulm) + Mobilithek/BayernInfo (Neu-Ulm) pre-filtered Baustellen layer + route warning.
+3. `docs/tasks/003-3d-terrain-and-aerial-mode.md` — Free AWS Terrarium 3D elevation + Satellit 3D mode + collapsible Layer Drawer.
+4. `docs/tasks/004-mapillary-street-view.md` — Free Mapillary street-level photo viewer synced with 3D map camera cone.
