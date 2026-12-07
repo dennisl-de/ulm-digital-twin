@@ -1710,7 +1710,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           >
             Open Data (0 €): Parken in Ulm (dl-de/by-2-0) · MobiData BW / BEMaS
             · SWU (CC-0) · Datenhub Ulm (CC-0) · LHP · DWD · Sensor.Community ·
-            Autobahn GmbH · ORS/OSRM · AWS Terrain · Esri · © OSM
+            Autobahn GmbH · ORS/OSRM · AWS Terrain · Esri · Mapillary · © OSM
           </footer>
         </aside>
 

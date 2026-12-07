@@ -49,6 +49,7 @@ export interface MapLayerVisibility {
   climate: boolean;
   aircraft: boolean;
   terrain3d: boolean;
+  streetView: boolean;
 }
 
 export interface CameraPreset {

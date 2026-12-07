@@ -1,7 +1,7 @@
 # State — Ulm & Neu-Ulm Digital Twin
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** M2 Shipped (Tasks 001–003 live & verified) → Vercel Publish + Task 004 (Mapillary Street View) next
+- **Current Milestone:** M2 Complete (Tasks 001–004 live on `https://ulm-digital-twin.vercel.app`)
 - **Last Updated:** 2026-12-07
 
 ## Completed
@@ -9,6 +9,7 @@
 - **M2 / Task 001 (Animated A→B Street Routing):** `/api/route` via HeiGIT OpenRouteService (`api.heigit.org/openrouteservice`, `ORS_API_KEY`) with OSRM zero-key fallback, `DestinationPicker` (free Nominatim search, map click, Start↔Ziel swap, presets), Auto/Rad/Fuß + optional `via Parkhaus`, and fast **750 ms** ease-out animated glow-line draw on the 3D map.
 - **M2 / Task 002 (Ulm & Region Baustellen):** Streaming BEMaS DATEX II XML parser in `collector/src/ulm_mining/roadworks.py` generating compact `data/baustellen.geojson` (~22 KB, 26 active Ulm/region roadworks: 9 Vollsperrungen + 17 Einschränkungen), WebGL polylines + clickable inspector + live route-intersection warning (`findRoadworksNearRoute`).
 - **M2 / Task 003 (3D Terrain & Satellit 3D):** Free AWS Terrarium 3D elevation (`raster-dem`), 3-mode basemap switcher (`Dark 3D` | `Daylight` | `Satellit 3D` via Esri World Imagery + translucent 3D buildings), and collapsible `Layer` drawer on the map.
+- **M2 / Task 004 (Mapillary Street View):** Free Mapillary coverage vector tiles (`mly1_public`), `/api/mapillary/nearest` nearest-image lookup, lazy-loaded `MapillaryViewer` (`mapillary-js` via `next/dynamic`), and live 60fps directional camera cone synced on `TwinMap3D`.
 
-## Next Queued Task
-- `docs/tasks/004-mapillary-street-view.md` — Register free Mapillary Client Token using the live Vercel URL and integrate synced street-level photo viewer + camera cone.
+## Next
+- Monitor 15-min GitHub Actions `UlmMining` Parquet growth & optional custom domain / BayernInfo Neu-Ulm roadworks URL (`MOBILITHEK_BAUSTELLEN_URL`).

@@ -30,6 +30,7 @@ npm run dev
 ```
 Öffne `http://localhost:3000`. Optional in `web/.env.local` setzen (siehe `.env.example`):
 - `ORS_API_KEY` — kostenloser HeiGIT OpenRouteService Key (2.000 Routen/Tag; ohne Key greift der OSRM-Fallback)
+- `NEXT_PUBLIC_MAPILLARY_TOKEN` — kostenloses Mapillary Developer Client Token für Straßenansicht (Street View) + Coverage-Layer
 - `ULMMINING_DATA_BASE_URL` — z. B. `https://raw.githubusercontent.com/dennisl-de/ulm-digital-twin/main/data` für Vercel-Deployments
 
 ## Datenquellen & Lizenzen (0 €)

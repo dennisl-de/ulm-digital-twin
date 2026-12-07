@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import maplibregl, {
   type GeoJSONSource,
   type Marker,
   type StyleSpecification,
 } from 'maplibre-gl';
+import type { StreetViewCameraState } from '@/components/MapillaryViewer';
 import {
   buildGoogleMapsDirectionsUrl,
   CAMERA_PRESETS,
@@ -37,6 +39,7 @@ import {
   Construction,
   Crosshair,
   ExternalLink,
+  Eye,
   Footprints,
   Layers,
   Loader2,
@@ -52,6 +55,12 @@ const AWS_TERRARIUM_TILES =
   'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
 const ESRI_IMAGERY_TILES =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const MAPILLARY_TOKEN = (process.env.NEXT_PUBLIC_MAPILLARY_TOKEN ?? '').trim();
+
+const DynamicMapillaryViewer = dynamic(
+  () => import('@/components/MapillaryViewer').then((m) => m.MapillaryViewer),
+  { ssr: false }
+);
 
 const ROUTE_ANIMATION_MS = 750;
 
@@ -426,10 +435,12 @@ export function TwinMap3D({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const baseStyleRef = useRef<StyleSpecification | null>(null);
   const markersRef = useRef<Marker[]>([]);
+  const streetViewMarkerRef = useRef<Marker | null>(null);
   const animFrameRef = useRef<number | null>(null);
   const pickModeRef = useRef(pickMode);
   const onPickRef = useRef(onPickPointOnMap);
   const roadworksRef = useRef(snapshot.roadworks);
+  const streetViewOnRef = useRef(false);
 
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [is3D, setIs3D] = useState(true);
@@ -442,7 +453,13 @@ export function TwinMap3D({
     climate: false,
     aircraft: false,
     terrain3d: true,
+    streetView: false,
   });
+  const [streetViewImageId, setStreetViewImageId] = useState<string | null>(null);
+  const [streetViewCamera, setStreetViewCamera] =
+    useState<StreetViewCameraState | null>(null);
+  const [streetViewSearching, setStreetViewSearching] = useState(false);
+  const [streetViewHint, setStreetViewHint] = useState<string | null>(null);
   const [aircraft, setAircraft] = useState<AircraftTrack[]>([]);
   const [inspectedRoadwork, setInspectedRoadwork] = useState<RoadworkFeature | null>(null);
   const [inspectedAutobahn, setInspectedAutobahn] = useState<AutobahnIncident | null>(null);
@@ -464,6 +481,66 @@ export function TwinMap3D({
       mapRef.current.getCanvas().style.cursor = pickMode ? 'crosshair' : '';
     }
   }, [pickMode, onPickPointOnMap]);
+
+  useEffect(() => {
+    streetViewOnRef.current = layers.streetView;
+    if (!layers.streetView) {
+      setStreetViewImageId(null);
+      setStreetViewCamera(null);
+      setStreetViewHint(null);
+    }
+    if (mapRef.current && !pickModeRef.current) {
+      mapRef.current.getCanvas().style.cursor = layers.streetView ? 'pointer' : '';
+    }
+  }, [layers.streetView]);
+
+  const openNearestStreetView = useCallback(async (lat: number, lon: number) => {
+    if (!MAPILLARY_TOKEN) return;
+    setStreetViewSearching(true);
+    setStreetViewHint(null);
+    try {
+      const res = await fetch(
+        `/api/mapillary/nearest?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) {
+        setStreetViewHint('Straßenansicht gerade nicht erreichbar.');
+        return;
+      }
+      const data = (await res.json()) as {
+        image?: {
+          id: string;
+          lat: number;
+          lon: number;
+          compassAngle: number;
+          capturedAt: number | null;
+          isPano: boolean;
+        } | null;
+      };
+      if (!data.image) {
+        setStreetViewHint('Hier kein Street-View-Foto — klicke auf eine grüne Straße.');
+        return;
+      }
+      setStreetViewImageId(data.image.id);
+      setStreetViewCamera({
+        imageId: data.image.id,
+        lat: data.image.lat,
+        lon: data.image.lon,
+        bearing: data.image.compassAngle,
+        capturedAt: data.image.capturedAt,
+        isPano: data.image.isPano,
+      });
+    } catch {
+      setStreetViewHint('Straßenansicht konnte nicht geladen werden.');
+    } finally {
+      setStreetViewSearching(false);
+    }
+  }, []);
+
+  const handleStreetViewCameraChange = useCallback((state: StreetViewCameraState) => {
+    setStreetViewCamera(state);
+    setStreetViewImageId(state.imageId);
+  }, []);
 
   // Keep lens-relevant layers naturally switched on when user changes lenses
   useEffect(() => {
@@ -581,6 +658,52 @@ export function TwinMap3D({
         },
       });
     }
+
+    if (MAPILLARY_TOKEN && !map.getSource('mapillary-coverage')) {
+      map.addSource('mapillary-coverage', {
+        type: 'vector',
+        tiles: [
+          `https://tiles.mapillary.com/maps/vtp/mly1_public/2/{z}/{x}/{y}?access_token=${encodeURIComponent(
+            MAPILLARY_TOKEN
+          )}`,
+        ],
+        minzoom: 6,
+        maxzoom: 14,
+        attribution: 'Street imagery © Mapillary (CC BY-SA)',
+      });
+      map.addLayer({
+        id: 'mapillary-sequences',
+        type: 'line',
+        source: 'mapillary-coverage',
+        'source-layer': 'sequence',
+        layout: {
+          visibility: streetViewOnRef.current ? 'visible' : 'none',
+          'line-cap': 'round',
+          'line-join': 'round',
+        },
+        paint: {
+          'line-color': '#10b981',
+          'line-width': 2.6,
+          'line-opacity': 0.78,
+        },
+      });
+      map.addLayer({
+        id: 'mapillary-images',
+        type: 'circle',
+        source: 'mapillary-coverage',
+        'source-layer': 'image',
+        minzoom: 14,
+        layout: {
+          visibility: streetViewOnRef.current ? 'visible' : 'none',
+        },
+        paint: {
+          'circle-radius': 4,
+          'circle-color': '#34d399',
+          'circle-stroke-width': 1.2,
+          'circle-stroke-color': '#022c22',
+        },
+      });
+    }
   };
 
   // Initialize MapLibre 3D once
@@ -626,6 +749,30 @@ export function TwinMap3D({
           onPickRef.current(ev.lngLat.lat, ev.lngLat.lng);
           return;
         }
+        // If Street View mode is active, open photo directly from vector dot or nearest API lookup
+        if (streetViewOnRef.current && MAPILLARY_TOKEN) {
+          if (map.getLayer('mapillary-images')) {
+            const mlyHits = map.queryRenderedFeatures(ev.point, {
+              layers: ['mapillary-images'],
+            });
+            const mlyId = mlyHits[0]?.properties?.id;
+            if (mlyId) {
+              setStreetViewHint(null);
+              setStreetViewImageId(String(mlyId));
+              setStreetViewCamera({
+                imageId: String(mlyId),
+                lat: ev.lngLat.lat,
+                lon: ev.lngLat.lng,
+                bearing: Number(mlyHits[0]?.properties?.compass_angle ?? 0),
+                capturedAt: null,
+                isPano: Boolean(mlyHits[0]?.properties?.is_pano),
+              });
+              return;
+            }
+          }
+          void openNearestStreetView(ev.lngLat.lat, ev.lngLat.lng);
+          return;
+        }
         // Check if user clicked a Baustellen polyline directly
         if (map.getLayer('baustellen-line-core')) {
           const hits = map.queryRenderedFeatures(ev.point, {
@@ -663,6 +810,8 @@ export function TwinMap3D({
     return () => {
       cancelled = true;
       if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
+      streetViewMarkerRef.current?.remove();
+      streetViewMarkerRef.current = null;
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current?.remove();
@@ -792,6 +941,58 @@ export function TwinMap3D({
       clearInterval(timer);
     };
   }, [layers.aircraft]);
+
+  // Toggle Mapillary Street View coverage tile layers
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleLoaded || !MAPILLARY_TOKEN) return;
+    const vis = layers.streetView ? 'visible' : 'none';
+    if (map.getLayer('mapillary-sequences')) {
+      map.setLayoutProperty('mapillary-sequences', 'visibility', vis);
+    }
+    if (map.getLayer('mapillary-images')) {
+      map.setLayoutProperty('mapillary-images', 'visibility', vis);
+    }
+  }, [styleLoaded, layers.streetView]);
+
+  // Dedicated 60fps directional camera cone marker synced with MapillaryViewer
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleLoaded || !streetViewCamera) {
+      streetViewMarkerRef.current?.remove();
+      streetViewMarkerRef.current = null;
+      return;
+    }
+
+    const { lat, lon, bearing } = streetViewCamera;
+    if (!streetViewMarkerRef.current) {
+      const el = document.createElement('div');
+      el.className = 'pointer-events-none select-none';
+      el.style.cssText = 'width:56px;height:56px;display:flex;align-items:center;justify-content:center;';
+      el.innerHTML = `
+        <svg viewBox="0 0 64 64" width="56" height="56" style="overflow:visible;filter:drop-shadow(0 2px 6px rgba(16,185,129,0.6));">
+          <g data-cone="1" transform="rotate(${Math.round(bearing)} 32 32)">
+            <path d="M32 32 L14 6 A30 30 0 0 1 50 6 Z" fill="rgba(16,185,129,0.42)" stroke="#34d399" stroke-width="1.5"/>
+          </g>
+          <circle cx="32" cy="32" r="7" fill="#10b981" stroke="#ffffff" stroke-width="2.5"/>
+        </svg>
+      `;
+      streetViewMarkerRef.current = new maplibregl.Marker({
+        element: el,
+        anchor: 'center',
+      })
+        .setLngLat([lon, lat])
+        .addTo(map);
+    } else {
+      streetViewMarkerRef.current.setLngLat([lon, lat]);
+      const cone = streetViewMarkerRef.current
+        .getElement()
+        .querySelector('[data-cone="1"]');
+      if (cone) {
+        cone.setAttribute('transform', `rotate(${Math.round(bearing)} 32 32)`);
+      }
+    }
+  }, [styleLoaded, streetViewCamera]);
 
   // Update Baustellen WebGL polylines
   useEffect(() => {
@@ -1183,6 +1384,28 @@ export function TwinMap3D({
           {is3D ? '3D' : '2D'}
         </button>
 
+        {/* Street View (Mapillary) Toggle */}
+        <button
+          type="button"
+          disabled={!MAPILLARY_TOKEN}
+          onClick={() => toggleLayer('streetView')}
+          className={`pointer-events-auto inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition disabled:cursor-not-allowed disabled:opacity-50 ${
+            layers.streetView
+              ? 'border-emerald-400 bg-emerald-500 text-slate-950'
+              : dark
+                ? 'border-slate-700 bg-slate-900/90 text-emerald-300 hover:border-emerald-500/60'
+                : 'border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50'
+          }`}
+          title={
+            MAPILLARY_TOKEN
+              ? 'Kostenlose Straßenansicht (Mapillary) aktivieren & grüne Straßen anklicken'
+              : 'Mapillary Token (NEXT_PUBLIC_MAPILLARY_TOKEN) nicht gesetzt'
+          }
+        >
+          <Eye className="h-3.5 w-3.5" />
+          <span>Street View</span>
+        </button>
+
         {/* Collapsible Layer Drawer Trigger */}
         <div className="pointer-events-auto relative">
           <button
@@ -1269,6 +1492,11 @@ export function TwinMap3D({
                       badge: is3D ? 'DEM' : 'nur 3D',
                       icon: Mountain,
                     },
+                    {
+                      key: 'streetView',
+                      label: 'Street View (Mapillary)',
+                      badge: MAPILLARY_TOKEN ? '360°' : 'Token',
+                    },
                   ] as Array<{
                     key: keyof MapLayerVisibility;
                     label: string;
@@ -1325,6 +1553,41 @@ export function TwinMap3D({
           ))}
         </div>
       </div>
+
+      {/* Street View Instruction / Status Banner */}
+      {layers.streetView && !pickMode && (
+        <div className="pointer-events-none absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400/70 bg-slate-950/90 px-4 py-1.5 text-xs font-semibold text-emerald-200 shadow-xl backdrop-blur">
+          {streetViewSearching ? (
+            <>
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-400" />
+              <span>Suche nächstes Straßenfoto...</span>
+            </>
+          ) : streetViewHint ? (
+            <span className="text-amber-300">{streetViewHint}</span>
+          ) : (
+            <>
+              <Eye className="h-3.5 w-3.5 text-emerald-400" />
+              <span>
+                Klicke auf eine grün markierte Straße für Straßenansicht
+              </span>
+            </>
+          )}
+        </div>
+      )}
+
+      {/* Dockable Lazy-Loaded Mapillary Street View Panel */}
+      {MAPILLARY_TOKEN && streetViewImageId && (
+        <DynamicMapillaryViewer
+          accessToken={MAPILLARY_TOKEN}
+          imageId={streetViewImageId}
+          dark={dark}
+          onCameraChange={handleStreetViewCameraChange}
+          onClose={() => {
+            setStreetViewImageId(null);
+            setStreetViewCamera(null);
+          }}
+        />
+      )}
 
       {/* Map-Click Pick Banner (Origin or Destination) */}
       {pickMode && (
