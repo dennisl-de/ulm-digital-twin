@@ -63,6 +63,11 @@ const DynamicMapillaryViewer = dynamic(
 );
 
 const ROUTE_ANIMATION_MS = 750;
+// MapLibre GL 5.x RTT terrain drops foreground tiles & breaks raycasting at high zoom
+// when overscaled past DEM maxzoom. Auto-suspend DEM terrain in street-level close-ups.
+const TERRAIN_DISABLE_ZOOM = 14.6;
+const TERRAIN_ENABLE_ZOOM = 14.1;
+const TERRAIN_EXAGGERATION = 1.15;
 
 const PROFILE_COLORS: Record<RouteProfile, { core: string; glow: string }> = {
   driving: { core: '#22d3ee', glow: '#06b6d4' },
@@ -352,6 +357,7 @@ function formatGermanDate(iso: string | null): string | null {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
+    timeZone: 'Europe/Berlin',
   });
 }
 
@@ -441,6 +447,8 @@ export function TwinMap3D({
   const onPickRef = useRef(onPickPointOnMap);
   const roadworksRef = useRef(snapshot.roadworks);
   const streetViewOnRef = useRef(false);
+  const lastFlySeqRef = useRef<number>(-1);
+  const terrainActiveRef = useRef(false);
 
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [is3D, setIs3D] = useState(true);
@@ -452,7 +460,7 @@ export function TwinMap3D({
     water: false,
     climate: false,
     aircraft: false,
-    terrain3d: true,
+    terrain3d: false,
     streetView: false,
   });
   const [streetViewImageId, setStreetViewImageId] = useState<string | null>(null);
@@ -561,7 +569,7 @@ export function TwinMap3D({
         tiles: [AWS_TERRARIUM_TILES],
         encoding: 'terrarium',
         tileSize: 256,
-        maxzoom: 14,
+        maxzoom: 15,
         attribution: 'Elevation © AWS Terrain Tiles',
       });
     }
@@ -736,6 +744,7 @@ export function TwinMap3D({
         bearing: -18,
         minZoom: 10.2,
         maxZoom: 18,
+        maxPitch: 68,
         attributionControl: { compact: true },
       });
 
@@ -798,6 +807,7 @@ export function TwinMap3D({
       });
 
       map.on('style.load', () => {
+        terrainActiveRef.current = false;
         attachOverlayLayers(map);
         setStyleLoaded(true);
       });
@@ -844,21 +854,66 @@ export function TwinMap3D({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleLoaded) return;
+
+    const applyTerrainForZoom = () => {
+      try {
+        const wantsTerrain =
+          is3D && layers.terrain3d && Boolean(map.getSource('terrarium-dem'));
+        if (!wantsTerrain) {
+          if (terrainActiveRef.current || map.getTerrain()) {
+            map.setTerrain(null);
+            terrainActiveRef.current = false;
+          }
+          return;
+        }
+
+        const z = map.getZoom();
+        if (terrainActiveRef.current && z >= TERRAIN_DISABLE_ZOOM) {
+          map.setTerrain(null);
+          terrainActiveRef.current = false;
+        } else if (!terrainActiveRef.current && z <= TERRAIN_ENABLE_ZOOM) {
+          map.setTerrain({
+            source: 'terrarium-dem',
+            exaggeration: TERRAIN_EXAGGERATION,
+          });
+          terrainActiveRef.current = true;
+        }
+      } catch {
+        // Ignore WebGL terrain transition edge cases
+      }
+    };
+
+    // Initial sync when user toggles terrain3d or style reloads: allow up to disable threshold
     try {
-      if (is3D && layers.terrain3d && map.getSource('terrarium-dem')) {
-        map.setTerrain({ source: 'terrarium-dem', exaggeration: 1.35 });
-      } else {
+      const wantsTerrain =
+        is3D && layers.terrain3d && Boolean(map.getSource('terrarium-dem'));
+      if (wantsTerrain && map.getZoom() < TERRAIN_DISABLE_ZOOM) {
+        if (!terrainActiveRef.current) {
+          map.setTerrain({
+            source: 'terrarium-dem',
+            exaggeration: TERRAIN_EXAGGERATION,
+          });
+          terrainActiveRef.current = true;
+        }
+      } else if (terrainActiveRef.current || map.getTerrain()) {
         map.setTerrain(null);
+        terrainActiveRef.current = false;
       }
     } catch {
       // Ignore WebGL terrain transition edge cases
     }
+
+    map.on('zoom', applyTerrainForZoom);
+    return () => {
+      map.off('zoom', applyTerrainForZoom);
+    };
   }, [styleLoaded, is3D, layers.terrain3d]);
 
   // External flyTarget triggers (from sidebar clicks)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !flyTarget) return;
+    if (!map || !flyTarget || flyTarget.seq === lastFlySeqRef.current) return;
+    lastFlySeqRef.current = flyTarget.seq;
     map.flyTo({
       center: [flyTarget.lon, flyTarget.lat],
       zoom: flyTarget.zoom ?? 14.8,
@@ -867,14 +922,14 @@ export function TwinMap3D({
       duration: 750,
     });
     if (flyTarget.roadworkId) {
-      const rw = snapshot.roadworks.find((item) => item.id === flyTarget.roadworkId);
+      const rw = roadworksRef.current.find((item) => item.id === flyTarget.roadworkId);
       if (rw) {
         onSelectGarage(null);
         setInspectedAutobahn(null);
         setInspectedRoadwork(rw);
       }
     }
-  }, [flyTarget, is3D, snapshot.roadworks, onSelectGarage]);
+  }, [flyTarget, is3D, onSelectGarage]);
 
   // Lens change camera framing
   useEffect(() => {
@@ -1425,7 +1480,9 @@ export function TwinMap3D({
               className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
                 layerDrawerOpen
                   ? 'bg-slate-950/20 text-slate-950'
-                  : 'bg-cyan-500/20 text-cyan-300'
+                  : dark
+                    ? 'bg-cyan-500/20 text-cyan-300'
+                    : 'bg-cyan-500/15 text-cyan-700'
               }`}
             >
               {activeLayerCount}
@@ -1447,7 +1504,9 @@ export function TwinMap3D({
                 <button
                   type="button"
                   onClick={() => setLayerDrawerOpen(false)}
-                  className="rounded p-0.5 text-slate-400 hover:text-white"
+                  className={`rounded p-0.5 text-slate-400 ${
+                    dark ? 'hover:text-white' : 'hover:text-slate-900'
+                  }`}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
@@ -1540,13 +1599,23 @@ export function TwinMap3D({
           )}
         </div>
 
-        <div className="pointer-events-auto hidden items-center gap-1 rounded-full border border-slate-700/60 bg-slate-900/80 p-1 backdrop-blur md:flex">
+        <div
+          className={`pointer-events-auto hidden items-center gap-1 rounded-full border p-1 shadow-md backdrop-blur md:flex ${
+            dark
+              ? 'border-slate-700/60 bg-slate-900/80'
+              : 'border-slate-200 bg-white/95'
+          }`}
+        >
           {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((id) => (
             <button
               key={id}
               type="button"
               onClick={() => handleCameraPreset(id)}
-              className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-slate-200 transition hover:bg-cyan-500/20 hover:text-cyan-200"
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition ${
+                dark
+                  ? 'text-slate-200 hover:bg-cyan-500/20 hover:text-cyan-200'
+                  : 'text-slate-700 hover:bg-cyan-50 hover:text-cyan-800'
+              }`}
             >
               {CAMERA_PRESETS[id].label}
             </button>

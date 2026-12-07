@@ -120,6 +120,7 @@ function formatDateShort(iso: string | null): string | null {
     day: '2-digit',
     month: '2-digit',
     year: '2-digit',
+    timeZone: 'Europe/Berlin',
   });
 }
 
@@ -158,7 +159,7 @@ interface TwinDashboardProps {
 
 export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const [snapshot, setSnapshot] = useState<TwinSnapshot>(initialSnapshot);
-  const [theme, setTheme] = useState<MapTheme>('dark');
+  const [theme, setTheme] = useState<MapTheme>('daylight');
   const [lens, setLens] = useState<TwinLens>('mobility');
   const [mobilitySubTab, setMobilitySubTab] = useState<MobilitySubTab>('pulse');
 
@@ -507,6 +508,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     {
       hour: '2-digit',
       minute: '2-digit',
+      timeZone: 'Europe/Berlin',
     }
   );
   const liveFeedCount = snapshot.feeds.filter(
@@ -619,8 +621,8 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             >
               {(
                 [
-                  { id: 'dark', label: 'Dark', icon: Moon, title: 'Dark Ops 3D' },
                   { id: 'daylight', label: 'Hell', icon: Sun, title: 'Daylight 3D' },
+                  { id: 'dark', label: 'Dark', icon: Moon, title: 'Dark Ops 3D' },
                   {
                     id: 'satellite',
                     label: 'Satellit',
@@ -948,8 +950,18 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     </div>
 
                     {routeRoadworks.length > 0 && (
-                      <div className="mt-3 space-y-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5">
-                        <p className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                      <div
+                        className={`mt-3 space-y-1.5 rounded-xl border p-2.5 ${
+                          dark
+                            ? 'border-amber-500/40 bg-amber-500/10'
+                            : 'border-amber-300 bg-amber-50'
+                        }`}
+                      >
+                        <p
+                          className={`flex items-center gap-1.5 text-[11px] font-bold ${
+                            dark ? 'text-amber-300' : 'text-amber-800'
+                          }`}
+                        >
                           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
                           {routeRoadworks.length}{' '}
                           {routeRoadworks.length === 1
@@ -964,10 +976,22 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                             onClick={() =>
                               triggerFlyTo(rw.lat, rw.lon, 15.2, rw.id)
                             }
-                            className="flex w-full items-center justify-between gap-2 rounded-lg bg-slate-950/50 px-2 py-1 text-left text-[11px] hover:bg-slate-900"
+                            className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left text-[11px] ${
+                              dark
+                                ? 'bg-slate-950/50 hover:bg-slate-900'
+                                : 'bg-white/90 hover:bg-white'
+                            }`}
                           >
-                            <span className="truncate font-semibold text-slate-200">
-                              <span className="font-mono text-amber-300">
+                            <span
+                              className={`truncate font-semibold ${
+                                dark ? 'text-slate-200' : 'text-slate-800'
+                              }`}
+                            >
+                              <span
+                                className={`font-mono ${
+                                  dark ? 'text-amber-300' : 'text-amber-700'
+                                }`}
+                              >
                                 {rw.road}
                               </span>{' '}
                               · {rw.title}
@@ -976,7 +1000,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                               className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
                                 rw.severity === 'closure'
                                   ? 'bg-rose-500 text-white'
-                                  : 'bg-amber-500/25 text-amber-300'
+                                  : dark
+                                    ? 'bg-amber-500/25 text-amber-300'
+                                    : 'bg-amber-100 text-amber-800'
                               }`}
                             >
                               {rw.severity === 'closure' ? 'Sperrung' : 'Baust.'}
