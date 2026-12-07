@@ -42,7 +42,7 @@ interface StressGaugeProps {
 }
 
 export function StressGauge({ stressIndex, theme }: StressGaugeProps) {
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
   const style = LEVEL_STYLES[stressIndex.level];
   const radius = 56;
   const circumference = Math.PI * radius;

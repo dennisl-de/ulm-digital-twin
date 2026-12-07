@@ -5,21 +5,25 @@ import {
   buildMobilityRecommendation,
   rankParkingForDestination,
 } from '@/lib/analytics/stress-index';
-import {
-  buildGoogleMapsDirectionsUrl,
-  ULM_DESTINATIONS,
-} from '@/lib/data/ulm-catalog';
+import { buildGoogleMapsDirectionsUrl } from '@/lib/data/ulm-catalog';
+import { findRoadworksNearRoute } from '@/lib/routing/route-service';
 import type {
-  DestinationId,
   MapTheme,
   NearestStopResult,
   OriginPoint,
   ParkingFacility,
   ParkingZone,
+  RouteDestination,
+  RouteProfile,
+  StreetRouteResult,
   TransitDeparture,
   TwinLens,
   TwinSnapshot,
 } from '@/lib/types';
+import {
+  DestinationPicker,
+  destinationFromPreset,
+} from '@/components/DestinationPicker';
 import {
   ClimateLensPanel,
   MiningLensPanel,
@@ -31,19 +35,24 @@ import { TwinMap3D, type MapFlyTarget } from '@/components/TwinMap3D';
 import {
   Activity,
   AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
+  Bike,
   Car,
   CloudSun,
   Construction,
   Database,
   ExternalLink,
+  Footprints,
   Gauge,
+  Globe,
   Loader2,
   Map as MapIcon,
   MapPin,
   Moon,
   Radio,
   RefreshCw,
+  Route,
   Sun,
   TrainFront,
   Waves,
@@ -51,8 +60,7 @@ import {
 
 type MobilitySubTab = 'pulse' | 'parking' | 'swu' | 'roads';
 type SortMode = 'recommended' | 'vacant' | 'nearest' | 'fastest';
-
-const DEST_ORDER: DestinationId[] = ['muenster', 'bahnhof', 'neu-ulm', 'ccu', 'uni'];
+type RoadFilter = 'all' | 'closures' | 'autobahn';
 
 function statusPill(f: ParkingFacility, dark: boolean) {
   switch (f.status) {
@@ -104,7 +112,21 @@ function formatCountdown(sec: number): string {
   return `in ${Math.round(sec / 60)} Min`;
 }
 
-function formatDelayBadge(dep: TransitDeparture, dark: boolean): { text: string; cls: string } {
+function formatDateShort(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso.slice(0, 10);
+  return d.toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+  });
+}
+
+function formatDelayBadge(
+  dep: TransitDeparture,
+  dark: boolean
+): { text: string; cls: string } {
   if (dep.deviationSec <= 60) {
     return {
       text: 'Pünktlich',
@@ -141,35 +163,43 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const [mobilitySubTab, setMobilitySubTab] = useState<MobilitySubTab>('pulse');
 
   const [origin, setOrigin] = useState<OriginPoint | null>(null);
-  const [isPickingOrigin, setIsPickingOrigin] = useState(false);
+  const [destination, setDestination] = useState<RouteDestination>(() =>
+    destinationFromPreset('muenster')
+  );
+  const [pickMode, setPickMode] = useState<'origin' | 'destination' | null>(null);
   const [nearestStop, setNearestStop] = useState<NearestStopResult | null>(null);
   const [nearestLoading, setNearestLoading] = useState(false);
 
-  const [destinationId, setDestinationId] = useState<DestinationId>('muenster');
+  // Street Routing state (Task 001)
+  const [routeProfile, setRouteProfile] = useState<RouteProfile>('driving');
+  const [routeViaGarage, setRouteViaGarage] = useState(false);
+  const [activeRoute, setActiveRoute] = useState<StreetRouteResult | null>(null);
+  const [routeLoading, setRouteLoading] = useState(false);
+  const [routeError, setRouteError] = useState<string | null>(null);
+
   const [mobileView, setMobileView] = useState<'panel' | 'map'>('panel');
   const [selectedGarageId, setSelectedGarageId] = useState<string | null>(null);
-  const [selectedHubNumber, setSelectedHubNumber] = useState<number>(
-    ULM_DESTINATIONS.muenster.preferredHubNumber
-  );
+  const [selectedHubNumber, setSelectedHubNumber] = useState<number>(1005);
   const [zoneFilter, setZoneFilter] = useState<ParkingZone | 'all'>('all');
   const [sortMode, setSortMode] = useState<SortMode>('recommended');
+  const [roadFilter, setRoadFilter] = useState<RoadFilter>('all');
   const [flyTarget, setFlyTarget] = useState<MapFlyTarget | null>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const [secondsToNextRefresh, setSecondsToNextRefresh] = useState(60);
 
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
 
   const rankedParking = useMemo(
-    () => rankParkingForDestination(snapshot.parking, destinationId, origin),
-    [snapshot.parking, destinationId, origin]
+    () => rankParkingForDestination(snapshot.parking, destination, origin),
+    [snapshot.parking, destination, origin]
   );
 
   const recommendation = useMemo(
     () =>
       buildMobilityRecommendation(
-        destinationId,
+        destination,
         snapshot.stressIndex,
         rankedParking,
         snapshot.transit,
@@ -178,7 +208,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
         nearestStop
       ),
     [
-      destinationId,
+      destination,
       snapshot.stressIndex,
       rankedParking,
       snapshot.transit,
@@ -188,13 +218,95 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     ]
   );
 
+  const topGarage =
+    rankedParking.find((r) => r.facility.id === recommendation.topGarageId) ?? null;
+
+  const viaGarageFacility = useMemo(() => {
+    if (!routeViaGarage || routeProfile !== 'driving') return null;
+    const chosenId = selectedGarageId ?? recommendation.topGarageId;
+    if (!chosenId) return null;
+    return rankedParking.find((r) => r.facility.id === chosenId)?.facility ?? null;
+  }, [
+    routeViaGarage,
+    routeProfile,
+    selectedGarageId,
+    recommendation.topGarageId,
+    rankedParking,
+  ]);
+
+  // Fetch real street route whenever Start, Ziel, Profile, or Via-Garage changes
+  useEffect(() => {
+    if (!origin) {
+      setActiveRoute(null);
+      setRouteLoading(false);
+      setRouteError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const loadRoute = async () => {
+      setRouteLoading(true);
+      setRouteError(null);
+      try {
+        const params = new URLSearchParams({
+          fromLat: origin.lat.toFixed(5),
+          fromLon: origin.lon.toFixed(5),
+          toLat: destination.lat.toFixed(5),
+          toLon: destination.lon.toFixed(5),
+          profile: routeProfile,
+        });
+        if (viaGarageFacility) {
+          params.set('viaLat', viaGarageFacility.lat.toFixed(5));
+          params.set('viaLon', viaGarageFacility.lon.toFixed(5));
+        }
+        const res = await fetch(`/api/route?${params.toString()}`, {
+          cache: 'no-store',
+          signal: controller.signal,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as Partial<StreetRouteResult>;
+        if (
+          data &&
+          Array.isArray(data.coordinates) &&
+          data.coordinates.length >= 2 &&
+          typeof data.distanceMeters === 'number' &&
+          typeof data.durationSeconds === 'number' &&
+          data.profile &&
+          data.provider
+        ) {
+          setActiveRoute(data as StreetRouteResult);
+        } else {
+          setActiveRoute(null);
+        }
+      } catch (err) {
+        if ((err as { name?: string }).name === 'AbortError') return;
+        setActiveRoute(null);
+        setRouteError(err instanceof Error ? err.message : 'Routing fehlgeschlagen');
+      } finally {
+        if (!controller.signal.aborted) {
+          setRouteLoading(false);
+        }
+      }
+    };
+
+    void loadRoute();
+    return () => controller.abort();
+  }, [origin, destination, routeProfile, viaGarageFacility]);
+
+  const routeRoadworks = useMemo(() => {
+    if (!activeRoute) return [];
+    return findRoadworksNearRoute(activeRoute.coordinates, snapshot.roadworks, 140);
+  }, [activeRoute, snapshot.roadworks]);
+
   const filteredParking = useMemo(() => {
     const base =
       zoneFilter === 'all'
         ? rankedParking
         : rankedParking.filter((r) => r.facility.zone === zoneFilter);
     if (sortMode === 'vacant') {
-      return [...base].sort((a, b) => (b.facility.vacant ?? -1) - (a.facility.vacant ?? -1));
+      return [...base].sort(
+        (a, b) => (b.facility.vacant ?? -1) - (a.facility.vacant ?? -1)
+      );
     }
     if (sortMode === 'nearest') {
       return [...base].sort((a, b) => a.distanceMeters - b.distanceMeters);
@@ -206,6 +318,17 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     }
     return base;
   }, [rankedParking, zoneFilter, sortMode, origin]);
+
+  const sortedRoadworks = useMemo(() => {
+    const list = [...snapshot.roadworks].sort((a, b) => {
+      if (a.severity !== b.severity) return a.severity === 'closure' ? -1 : 1;
+      return a.road.localeCompare(b.road, 'de');
+    });
+    if (roadFilter === 'closures') {
+      return list.filter((r) => r.severity === 'closure');
+    }
+    return list;
+  }, [snapshot.roadworks, roadFilter]);
 
   const activeHub = useMemo(
     () =>
@@ -266,7 +389,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
         setSecondsToNextRefresh(60);
         if (origin) void fetchNearestStop(origin);
       } catch (err) {
-        setRefreshError(err instanceof Error ? err.message : 'Aktualisierung fehlgeschlagen');
+        setRefreshError(
+          err instanceof Error ? err.message : 'Aktualisierung fehlgeschlagen'
+        );
       } finally {
         setIsRefreshing(false);
       }
@@ -287,47 +412,111 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     return () => clearInterval(timer);
   }, [refreshTwin]);
 
-  const triggerFlyTo = useCallback((lat: number, lon: number, zoom = 15) => {
-    setFlyTarget((prev) => ({ lat, lon, zoom, seq: (prev?.seq ?? 0) + 1 }));
-    setMobileView('map');
-  }, []);
+  const triggerFlyTo = useCallback(
+    (lat: number, lon: number, zoom = 15, roadworkId?: string) => {
+      setFlyTarget((prev) => ({
+        lat,
+        lon,
+        zoom,
+        roadworkId,
+        seq: (prev?.seq ?? 0) + 1,
+      }));
+      setMobileView('map');
+    },
+    []
+  );
 
-  const handleSelectDestination = (id: DestinationId) => {
-    setDestinationId(id);
+  const handleSelectDestination = (next: RouteDestination) => {
+    setDestination(next);
     setSelectedGarageId(null);
-    setSelectedHubNumber(ULM_DESTINATIONS[id].preferredHubNumber);
+    if (next.preferredHubNumber) {
+      setSelectedHubNumber(next.preferredHubNumber);
+    }
     if (lens !== 'mobility') setLens('mobility');
   };
 
-  const handlePickOriginOnMap = useCallback((lat: number, lon: number) => {
-    setIsPickingOrigin(false);
+  const handleSwapEndpoints = () => {
+    if (!origin) return;
+    const prevOrigin = origin;
+    const prevDest = destination;
     setOrigin({
-      id: `map-${lat.toFixed(4)}-${lon.toFixed(4)}`,
-      label: `Kartenpunkt (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
-      subtitle: 'Per Kartenklick gewählt',
-      lat,
-      lon,
-      kind: 'map-click',
+      id: `swap-${prevDest.id}`,
+      label: prevDest.shortName,
+      subtitle: prevDest.subtitle,
+      lat: prevDest.lat,
+      lon: prevDest.lon,
+      kind: 'search',
     });
-  }, []);
-
-  const handleSelectHubFromMap = (stopNumber: number) => {
-    setSelectedHubNumber(stopNumber);
-    setLens('mobility');
-    setMobilitySubTab('swu');
-    setMobileView('panel');
+    setDestination({
+      id: `swap-${prevOrigin.id}`,
+      label: prevOrigin.label,
+      shortName: prevOrigin.label.slice(0, 24),
+      subtitle: prevOrigin.subtitle,
+      lat: prevOrigin.lat,
+      lon: prevOrigin.lon,
+      kind: 'search',
+    });
   };
 
-  const updatedTimeStr = new Date(snapshot.generatedAtIso).toLocaleTimeString('de-DE', {
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const handleRouteToGarage = useCallback((facility: ParkingFacility) => {
+    setDestination({
+      id: `garage-${facility.id}`,
+      label: facility.name,
+      shortName: facility.name.slice(0, 24),
+      subtitle: facility.address,
+      lat: facility.lat,
+      lon: facility.lon,
+      city: facility.city,
+      preferredHubNumber: facility.nearestStopNumber,
+      kind: 'garage',
+    });
+    setRouteViaGarage(false);
+    setRouteProfile('driving');
+    setMobileView('map');
+  }, []);
+
+  const handlePickPointOnMap = useCallback(
+    (lat: number, lon: number) => {
+      if (pickMode === 'origin') {
+        setOrigin({
+          id: `map-${lat.toFixed(4)}-${lon.toFixed(4)}`,
+          label: `Kartenpunkt (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
+          subtitle: 'Per Kartenklick gewählt',
+          lat,
+          lon,
+          kind: 'map-click',
+        });
+      } else if (pickMode === 'destination') {
+        setDestination({
+          id: `dest-map-${lat.toFixed(4)}-${lon.toFixed(4)}`,
+          label: `Kartenpunkt (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
+          shortName: `Karte (${lat.toFixed(3)}, ${lon.toFixed(3)})`,
+          subtitle: 'Per Kartenklick gewählt',
+          lat,
+          lon,
+          kind: 'map-click',
+        });
+      }
+      setPickMode(null);
+    },
+    [pickMode]
+  );
+
+  const updatedTimeStr = new Date(snapshot.generatedAtIso).toLocaleTimeString(
+    'de-DE',
+    {
+      hour: '2-digit',
+      minute: '2-digit',
+    }
+  );
   const liveFeedCount = snapshot.feeds.filter(
     (f) => f.status === 'live' || f.status === 'degraded'
   ).length;
   const eligibleFeeds = snapshot.feeds.filter((f) => f.status !== 'static').length;
-  const topGarage =
-    rankedParking.find((r) => r.facility.id === recommendation.topGarageId) ?? null;
+  const totalRoadworkCount = snapshot.roadworks.length + snapshot.autobahn.length;
+  const closureCount = snapshot.roadworks.filter(
+    (r) => r.severity === 'closure'
+  ).length;
 
   const cardBase = dark
     ? 'rounded-2xl border border-slate-800 bg-slate-900/90 text-slate-100'
@@ -375,68 +564,94 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             </div>
           </div>
 
-          {/* Desktop Start -> Ziel Bar */}
-          <div className="hidden flex-wrap items-center gap-2 lg:flex">
+          {/* Desktop Start <-> Ziel Bar (Free A->B Street Routing) */}
+          <div className="hidden flex-wrap items-center gap-1.5 lg:flex">
             <OriginPicker
               origin={origin}
               theme={theme}
-              isPickingOnMap={isPickingOrigin}
+              isPickingOnMap={pickMode === 'origin'}
               onSelectOrigin={setOrigin}
               onToggleMapPick={() => {
-                setIsPickingOrigin((v) => !v);
+                setPickMode((m) => (m === 'origin' ? null : 'origin'));
                 setMobileView('map');
               }}
             />
-            <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+
+            {origin ? (
+              <button
+                type="button"
+                onClick={handleSwapEndpoints}
+                title="Start und Ziel tauschen"
+                className={`rounded-lg border p-1.5 transition ${
+                  dark
+                    ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-cyan-500/60 hover:text-cyan-300'
+                    : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+            )}
+
+            <DestinationPicker
+              destination={destination}
+              theme={theme}
+              isPickingOnMap={pickMode === 'destination'}
+              onSelectDestination={handleSelectDestination}
+              onToggleMapPick={() => {
+                setPickMode((m) => (m === 'destination' ? null : 'destination'));
+                setMobileView('map');
+              }}
+            />
+          </div>
+
+          {/* Right Controls: 3-Mode Basemap Switch + Refresh + Mobile Switch */}
+          <div className="flex items-center gap-1.5">
             <div
-              className={`flex items-center gap-1 rounded-xl border p-1 ${
-                dark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-50'
+              className={`flex items-center rounded-xl border p-0.5 ${
+                dark
+                  ? 'border-slate-800 bg-slate-900'
+                  : 'border-slate-200 bg-slate-100'
               }`}
+              role="group"
+              aria-label="Kartenstil wechseln"
             >
-              <span className="px-1.5 text-[11px] font-semibold text-slate-400">Ziel:</span>
-              {DEST_ORDER.map((id) => {
-                const active = id === destinationId;
+              {(
+                [
+                  { id: 'dark', label: 'Dark', icon: Moon, title: 'Dark Ops 3D' },
+                  { id: 'daylight', label: 'Hell', icon: Sun, title: 'Daylight 3D' },
+                  {
+                    id: 'satellite',
+                    label: 'Satellit',
+                    icon: Globe,
+                    title: 'Satellit 3D (Esri Luftbild + 3D-Gebäude + Gelände)',
+                  },
+                ] as const
+              ).map(({ id, label, icon: Icon, title }) => {
+                const active = theme === id;
                 return (
                   <button
                     key={id}
                     type="button"
-                    onClick={() => handleSelectDestination(id)}
-                    className={`rounded-lg px-2 py-1 text-xs font-semibold transition ${
+                    onClick={() => setTheme(id)}
+                    title={title}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
                       active
-                        ? dark
-                          ? 'bg-cyan-500 text-slate-950'
-                          : 'bg-slate-900 text-white'
+                        ? id === 'daylight'
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-cyan-500 text-slate-950'
                         : dark
-                          ? 'text-slate-300 hover:bg-slate-800'
-                          : 'text-slate-600 hover:bg-white'
+                          ? 'text-slate-400 hover:text-slate-100'
+                          : 'text-slate-600 hover:text-slate-900'
                     }`}
                   >
-                    {ULM_DESTINATIONS[id].shortName}
+                    <Icon className="h-3 w-3" />
+                    <span className="hidden xl:inline">{label}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
-
-          {/* Right Controls: Dark/Daylight Switch + Refresh + Mobile Switch */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTheme((t) => (t === 'dark' ? 'daylight' : 'dark'))}
-              title={
-                dark
-                  ? 'Wechsle zu Daylight Civic (hell)'
-                  : 'Wechsle zu Dark Ops 3D (dunkel)'
-              }
-              className={`inline-flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
-                dark
-                  ? 'border-slate-700 bg-slate-900 text-cyan-300 hover:border-cyan-500/60'
-                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-              }`}
-            >
-              {dark ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">{dark ? 'Daylight' : 'Dark 3D'}</span>
-            </button>
 
             <button
               type="button"
@@ -449,7 +664,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               }`}
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 text-cyan-400 ${isRefreshing ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 text-cyan-400 ${
+                  isRefreshing ? 'animate-spin' : ''
+                }`}
               />
               <span className="font-mono text-[11px] text-slate-400">
                 {secondsToNextRefresh}s
@@ -458,7 +675,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
 
             <div
               className={`flex rounded-xl border p-0.5 lg:hidden ${
-                dark ? 'border-slate-800 bg-slate-900' : 'border-slate-200 bg-slate-100'
+                dark
+                  ? 'border-slate-800 bg-slate-900'
+                  : 'border-slate-200 bg-slate-100'
               }`}
             >
               <button
@@ -494,41 +713,27 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
         </div>
 
         {/* Mobile Start + Ziel Strip */}
-        <div className="mt-2 flex flex-col gap-1.5 lg:hidden">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5 lg:hidden">
           <OriginPicker
             origin={origin}
             theme={theme}
-            isPickingOnMap={isPickingOrigin}
+            isPickingOnMap={pickMode === 'origin'}
             onSelectOrigin={setOrigin}
             onToggleMapPick={() => {
-              setIsPickingOrigin((v) => !v);
+              setPickMode((m) => (m === 'origin' ? null : 'origin'));
               setMobileView('map');
             }}
           />
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="shrink-0 text-[10px] font-bold text-slate-400 uppercase">Ziel:</span>
-            {DEST_ORDER.map((id) => {
-              const active = id === destinationId;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleSelectDestination(id)}
-                  className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
-                    active
-                      ? dark
-                        ? 'border-cyan-400 bg-cyan-500 text-slate-950'
-                        : 'border-slate-900 bg-slate-900 text-white'
-                      : dark
-                        ? 'border-slate-700 bg-slate-900 text-slate-300'
-                        : 'border-slate-200 bg-white text-slate-600'
-                  }`}
-                >
-                  {ULM_DESTINATIONS[id].shortName}
-                </button>
-              );
-            })}
-          </div>
+          <DestinationPicker
+            destination={destination}
+            theme={theme}
+            isPickingOnMap={pickMode === 'destination'}
+            onSelectDestination={handleSelectDestination}
+            onToggleMapPick={() => {
+              setPickMode((m) => (m === 'destination' ? null : 'destination'));
+              setMobileView('map');
+            }}
+          />
         </div>
 
         {refreshError && (
@@ -592,7 +797,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           {lens === 'mobility' && (
             <div
               className={`grid shrink-0 grid-cols-4 gap-1 border-b px-3 py-1.5 text-[11px] font-semibold ${
-                dark ? 'border-slate-800/80 bg-slate-900/50' : 'border-slate-200/80 bg-slate-50'
+                dark
+                  ? 'border-slate-800/80 bg-slate-900/50'
+                  : 'border-slate-200/80 bg-slate-50'
               }`}
             >
               {(
@@ -600,7 +807,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                   { id: 'pulse', label: 'Pulse' },
                   { id: 'parking', label: `Parken (${snapshot.parking.length})` },
                   { id: 'swu', label: 'SWU & Stau' },
-                  { id: 'roads', label: `A7/A8 (${snapshot.autobahn.length})` },
+                  { id: 'roads', label: `Baust. (${totalRoadworkCount})` },
                 ] as const
               ).map((t) => (
                 <button
@@ -625,6 +832,162 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           <div className="twin-scroll min-h-0 flex-1 overflow-y-auto p-3.5">
             {lens === 'mobility' && mobilitySubTab === 'pulse' && (
               <div className="space-y-3.5 pb-4">
+                {/* Active Street Route Card (Task 001 + Task 002 Route Intersection Warning) */}
+                {origin && (
+                  <section
+                    className={`rounded-2xl border p-4 ${
+                      dark
+                        ? 'border-emerald-500/35 bg-gradient-to-br from-slate-900 to-emerald-950/30'
+                        : 'border-emerald-200 bg-emerald-50/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-emerald-400 uppercase">
+                        <Route className="h-3.5 w-3.5" />
+                        Echte Straßenroute (A → B)
+                      </span>
+                      {activeRoute && (
+                        <span className="rounded-full bg-slate-800/70 px-2 py-0.5 font-mono text-[10px] text-slate-300">
+                          {activeRoute.provider === 'openrouteservice'
+                            ? 'OpenRouteService'
+                            : 'OSRM'}
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="mt-1 truncate text-xs font-semibold">
+                      {origin.label} → {destination.shortName}
+                    </p>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                      {(
+                        [
+                          { id: 'driving', label: 'Auto', icon: Car },
+                          { id: 'cycling', label: 'Fahrrad', icon: Bike },
+                          { id: 'walking', label: 'Zu Fuß', icon: Footprints },
+                        ] as const
+                      ).map(({ id, label, icon: Icon }) => {
+                        const active = routeProfile === id;
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            onClick={() => setRouteProfile(id)}
+                            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-bold transition ${
+                              active
+                                ? 'border-cyan-400 bg-cyan-500 text-slate-950'
+                                : dark
+                                  ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                                  : 'border-slate-200 bg-white text-slate-700'
+                            }`}
+                          >
+                            <Icon className="h-3.5 w-3.5" />
+                            {label}
+                          </button>
+                        );
+                      })}
+                      {routeProfile === 'driving' && topGarage && (
+                        <button
+                          type="button"
+                          onClick={() => setRouteViaGarage((v) => !v)}
+                          className={`rounded-xl border px-2.5 py-1 text-xs font-semibold transition ${
+                            routeViaGarage
+                              ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                              : dark
+                                ? 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                                : 'border-slate-200 bg-white text-slate-600'
+                          }`}
+                        >
+                          {routeViaGarage ? '✓ über Parkhaus' : '+ über Parkhaus'}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="mt-3 flex items-baseline justify-between gap-2">
+                      {routeLoading ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs text-cyan-400">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Berechne Straßenweg...
+                        </span>
+                      ) : activeRoute ? (
+                        <div className="flex items-baseline gap-3">
+                          <span className="font-mono text-xl font-bold text-emerald-400">
+                            {Math.max(1, Math.round(activeRoute.durationSeconds / 60))}{' '}
+                            Min
+                          </span>
+                          <span className="font-mono text-sm font-semibold text-slate-300">
+                            {(activeRoute.distanceMeters / 1000)
+                              .toFixed(1)
+                              .replace('.', ',')}{' '}
+                            km
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-rose-400">
+                          {routeError ?? 'Keine Route berechnet'}
+                        </span>
+                      )}
+
+                      <a
+                        href={buildGoogleMapsDirectionsUrl(
+                          destination.lat,
+                          destination.lon,
+                          origin,
+                          routeProfile === 'cycling'
+                            ? 'bicycling'
+                            : routeProfile === 'walking'
+                              ? 'walking'
+                              : 'driving'
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-cyan-400 hover:underline"
+                      >
+                        Google Maps <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+
+                    {routeRoadworks.length > 0 && (
+                      <div className="mt-3 space-y-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5">
+                        <p className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300">
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                          {routeRoadworks.length}{' '}
+                          {routeRoadworks.length === 1
+                            ? 'Baustelle liegt'
+                            : 'Baustellen liegen'}{' '}
+                          entlang deiner Route:
+                        </p>
+                        {routeRoadworks.slice(0, 3).map((rw) => (
+                          <button
+                            key={rw.id}
+                            type="button"
+                            onClick={() =>
+                              triggerFlyTo(rw.lat, rw.lon, 15.2, rw.id)
+                            }
+                            className="flex w-full items-center justify-between gap-2 rounded-lg bg-slate-950/50 px-2 py-1 text-left text-[11px] hover:bg-slate-900"
+                          >
+                            <span className="truncate font-semibold text-slate-200">
+                              <span className="font-mono text-amber-300">
+                                {rw.road}
+                              </span>{' '}
+                              · {rw.title}
+                            </span>
+                            <span
+                              className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase ${
+                                rw.severity === 'closure'
+                                  ? 'bg-rose-500 text-white'
+                                  : 'bg-amber-500/25 text-amber-300'
+                              }`}
+                            >
+                              {rw.severity === 'closure' ? 'Sperrung' : 'Baust.'}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                )}
+
                 <StressGauge stressIndex={snapshot.stressIndex} theme={theme} />
 
                 {/* 5-Sekunden-Empfehlung + Start->Ziel Auto vs ÖPNV */}
@@ -636,10 +999,10 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                    <span className="truncate text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                       {origin
-                        ? `${origin.label} → ${ULM_DESTINATIONS[destinationId].shortName}`
-                        : `5-Sekunden-Empfehlung · ${ULM_DESTINATIONS[destinationId].shortName}`}
+                        ? `${origin.label} → ${destination.shortName}`
+                        : `5-Sekunden-Empfehlung · ${destination.shortName}`}
                     </span>
                     <span className="shrink-0 rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-400 uppercase">
                       {recommendation.mode === 'auto'
@@ -649,8 +1012,14 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                           : 'Abwägen'}
                     </span>
                   </div>
-                  <h2 className="mt-1.5 text-sm font-bold">{recommendation.headline}</h2>
-                  <p className={`mt-1 text-xs ${dark ? 'text-slate-300' : 'text-slate-700'}`}>
+                  <h2 className="mt-1.5 text-sm font-bold">
+                    {recommendation.headline}
+                  </h2>
+                  <p
+                    className={`mt-1 text-xs ${
+                      dark ? 'text-slate-300' : 'text-slate-700'
+                    }`}
+                  >
                     {recommendation.subline}
                   </p>
 
@@ -658,7 +1027,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     <div className="mt-3 grid grid-cols-2 gap-2">
                       <div
                         className={`rounded-xl border p-2.5 ${
-                          dark ? 'border-slate-800 bg-slate-950/70' : 'border-white bg-white'
+                          dark
+                            ? 'border-slate-800 bg-slate-950/70'
+                            : 'border-white bg-white'
                         }`}
                       >
                         <p className="flex items-center gap-1 text-[10px] font-bold text-slate-400 uppercase">
@@ -677,11 +1048,14 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                       </div>
                       <div
                         className={`rounded-xl border p-2.5 ${
-                          dark ? 'border-slate-800 bg-slate-950/70' : 'border-white bg-white'
+                          dark
+                            ? 'border-slate-800 bg-slate-950/70'
+                            : 'border-white bg-white'
                         }`}
                       >
                         <p className="flex items-center gap-1 text-[10px] font-bold text-slate-400 uppercase">
-                          <TrainFront className="h-3 w-3 text-indigo-400" /> SWU ÖPNV
+                          <TrainFront className="h-3 w-3 text-indigo-400" /> SWU
+                          ÖPNV
                         </p>
                         <p className="mt-1 font-mono text-base font-bold">
                           {nearestLoading ? (
@@ -693,7 +1067,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                           )}
                         </p>
                         <p className="truncate text-[10px] text-slate-400">
-                          {nearestStop ? `ab ${nearestStop.name}` : 'SWU-Nahbereich'}
+                          {nearestStop
+                            ? `ab ${nearestStop.name}`
+                            : 'SWU-Nahbereich'}
                         </p>
                       </div>
                     </div>
@@ -710,27 +1086,22 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                         className="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400"
                       >
                         <MapPin className="h-3.5 w-3.5" />
-                        Auf 3D-Karte
+                        Top-Parkhaus zeigen
                       </button>
                     )}
-                    {origin && topGarage && (
-                      <a
-                        href={buildGoogleMapsDirectionsUrl(
-                          topGarage.facility.lat,
-                          topGarage.facility.lon,
-                          origin,
-                          'driving'
-                        )}
-                        target="_blank"
-                        rel="noreferrer"
+                    {snapshot.roadworks.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setMobilitySubTab('roads')}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
                           dark
-                            ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
-                            : 'border-slate-300 bg-white text-slate-800'
+                            ? 'border-amber-500/40 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20'
+                            : 'border-amber-300 bg-amber-50 text-amber-900'
                         }`}
                       >
-                        Auto-Route <ExternalLink className="h-3 w-3" />
-                      </a>
+                        <Construction className="h-3.5 w-3.5" />
+                        {snapshot.roadworks.length} Baustellen
+                      </button>
                     )}
                   </div>
                 </section>
@@ -799,9 +1170,15 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     onClick={() => setLens('water')}
                     className={`${cardBase} p-3 text-left transition hover:border-cyan-500/50`}
                   >
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Donau Pegel</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">
+                      Donau Pegel
+                    </p>
                     <p className="mt-1 font-mono text-base font-bold text-cyan-400">
-                      MS {snapshot.floodGauges.reduce((m, g) => Math.max(m, g.lhpClass), 0)}
+                      MS{' '}
+                      {snapshot.floodGauges.reduce(
+                        (m, g) => Math.max(m, g.lhpClass),
+                        0
+                      )}
                     </p>
                     <p className="truncate text-[10px] text-slate-400">
                       Blau {snapshot.datenhub.waterTempC ?? '–'} °C
@@ -813,7 +1190,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     onClick={() => setLens('climate')}
                     className={`${cardBase} p-3 text-left transition hover:border-cyan-500/50`}
                   >
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">Fahrbahn</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">
+                      Fahrbahn
+                    </p>
                     <p className="mt-1 font-mono text-base font-bold text-sky-400">
                       {snapshot.datenhub.roadSurfaceTempC !== null
                         ? `${snapshot.datenhub.roadSurfaceTempC.toFixed(1)} °C`
@@ -829,7 +1208,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     onClick={() => setLens('mining')}
                     className={`${cardBase} p-3 text-left transition hover:border-cyan-500/50`}
                   >
-                    <p className="text-[10px] font-bold text-slate-400 uppercase">UlmMining</p>
+                    <p className="text-[10px] font-bold text-slate-400 uppercase">
+                      UlmMining
+                    </p>
                     <p className="mt-1 font-mono text-base font-bold text-emerald-400">
                       {snapshot.archive?.archiveStats.totalSnapshots ?? 0} Snaps
                     </p>
@@ -887,7 +1268,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                     }`}
                   >
                     <option value="recommended">Empfehlung</option>
-                    {origin && <option value="fastest">Schnellste Gesamtzeit</option>}
+                    {origin && (
+                      <option value="fastest">Schnellste Gesamtzeit</option>
+                    )}
                     <option value="vacant">Meiste frei</option>
                     <option value="nearest">Kürzester Fußweg</option>
                   </select>
@@ -905,13 +1288,17 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                           setMobileView('map');
                         }}
                         className={`cursor-pointer p-3.5 transition ${cardBase} ${
-                          f.id === selectedGarageId ? 'ring-2 ring-cyan-500/60' : ''
+                          f.id === selectedGarageId
+                            ? 'ring-2 ring-cyan-500/60'
+                            : ''
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <h3 className="truncate text-sm font-bold">{f.name}</h3>
+                              <h3 className="truncate text-sm font-bold">
+                                {f.name}
+                              </h3>
                               {f.city === 'neu-ulm' && (
                                 <span className="rounded-full bg-indigo-500/20 px-1.5 py-0.5 text-[9px] font-bold text-indigo-300">
                                   NU · INFO
@@ -947,7 +1334,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                           {f.hasRealtime && f.occupancyPct !== null ? (
                             <div
                               className={`h-full rounded-full ${pill.bar}`}
-                              style={{ width: `${Math.max(3, f.occupancyPct)}%` }}
+                              style={{
+                                width: `${Math.max(3, f.occupancyPct)}%`,
+                              }}
                             />
                           ) : (
                             <div className="h-full w-full bg-indigo-500/25" />
@@ -956,15 +1345,16 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
 
                         <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
                           <span className="truncate">{item.reason}</span>
-                          <a
-                            href={buildGoogleMapsDirectionsUrl(f.lat, f.lon, origin)}
-                            target="_blank"
-                            rel="noreferrer"
-                            onClick={(e) => e.stopPropagation()}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRouteToGarage(f);
+                            }}
                             className="inline-flex shrink-0 items-center gap-1 font-semibold text-cyan-400 hover:underline"
                           >
-                            Route <ExternalLink className="h-3 w-3" />
-                          </a>
+                            <Route className="h-3 w-3" /> Als Ziel
+                          </button>
                         </div>
                       </article>
                     );
@@ -994,7 +1384,8 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                         Nächste SWU-Haltestelle ab {origin.label}
                       </p>
                       <h3 className="text-sm font-bold">
-                        {nearestStop.name} · ~{nearestStop.walkMinutes} Min ({nearestStop.distanceMeters} m)
+                        {nearestStop.name} · ~{nearestStop.walkMinutes} Min (
+                        {nearestStop.distanceMeters} m)
                       </h3>
                     </div>
                     <ul className="divide-y divide-slate-800/30">
@@ -1008,12 +1399,16 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                             <div className="flex items-center gap-2">
                               <span
                                 className={`flex h-6 w-8 items-center justify-center rounded font-mono text-[11px] font-bold text-white ${
-                                  dep.category === 'tram' ? 'bg-rose-600' : 'bg-teal-600'
+                                  dep.category === 'tram'
+                                    ? 'bg-rose-600'
+                                    : 'bg-teal-600'
                                 }`}
                               >
                                 {dep.routeName}
                               </span>
-                              <span className="font-semibold">{dep.direction}</span>
+                              <span className="font-semibold">
+                                {dep.direction}
+                              </span>
                             </div>
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono font-bold">
@@ -1063,7 +1458,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                   <section className={`overflow-hidden ${cardBase}`}>
                     <div
                       className={`flex items-center justify-between border-b px-4 py-2.5 ${
-                        dark ? 'border-slate-800 bg-slate-900' : 'border-slate-100 bg-slate-50'
+                        dark
+                          ? 'border-slate-800 bg-slate-900'
+                          : 'border-slate-100 bg-slate-50'
                       }`}
                     >
                       <div>
@@ -1096,15 +1493,20 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                             <div className="flex min-w-0 items-center gap-2.5">
                               <span
                                 className={`flex h-7 w-9 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold text-white ${
-                                  dep.category === 'tram' ? 'bg-rose-600' : 'bg-teal-600'
+                                  dep.category === 'tram'
+                                    ? 'bg-rose-600'
+                                    : 'bg-teal-600'
                                 }`}
                               >
                                 {dep.routeName}
                               </span>
                               <div className="min-w-0">
-                                <p className="truncate text-xs font-bold">{dep.direction}</p>
+                                <p className="truncate text-xs font-bold">
+                                  {dep.direction}
+                                </p>
                                 <p className="text-[11px] text-slate-400">
-                                  {dep.category === 'tram' ? 'Tram' : 'Bus'} · Steig {dep.platform}
+                                  {dep.category === 'tram' ? 'Tram' : 'Bus'} ·
+                                  Steig {dep.platform}
                                 </p>
                               </div>
                             </div>
@@ -1127,67 +1529,188 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               </div>
             )}
 
+            {/* Task 002: Baustellen Ulm & Region (BEMaS BW) + Autobahn A7/A8 */}
             {lens === 'mobility' && mobilitySubTab === 'roads' && (
-              <div className="space-y-2.5 pb-4">
+              <div className="space-y-3 pb-4">
                 <section className={`${cardBase} p-3.5`}>
-                  <p className="text-xs font-bold text-amber-400">
-                    Autobahn A7 &amp; A8 Korridor Ulm / Elchingen / Senden
-                  </p>
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-amber-400">
+                      Baustellen &amp; Sperrungen Ulm / Region
+                    </p>
+                    <span className="rounded-full bg-rose-500/20 px-2 py-0.5 font-mono text-[10px] font-bold text-rose-300">
+                      {closureCount} Vollsperr.
+                    </span>
+                  </div>
                   <p className="mt-1 text-[11px] text-slate-400">
-                    Offizielle Baustellen &amp; Verkehrswarnungen der Autobahn GmbH (0 € Open Data).
-                    Klicke auf einen Eintrag zum Anfliegen auf der 3D-Karte.
+                    Offizielle BEMaS-Baustellen (MobiData BW / SVZ-BW) inkl.
+                    Straßengeometrie + Autobahn GmbH A7/A8. Klicke zum Anfliegen
+                    auf der 3D-Karte.
                   </p>
+                  <div className="mt-2.5 flex flex-wrap gap-1">
+                    {(
+                      [
+                        { id: 'all', label: `Alle (${totalRoadworkCount})` },
+                        {
+                          id: 'closures',
+                          label: `Vollsperrung (${closureCount})`,
+                        },
+                        {
+                          id: 'autobahn',
+                          label: `A7 / A8 (${snapshot.autobahn.length})`,
+                        },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setRoadFilter(f.id)}
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                          roadFilter === f.id
+                            ? dark
+                              ? 'border-amber-400 bg-amber-500 text-slate-950'
+                              : 'border-slate-900 bg-slate-900 text-white'
+                            : dark
+                              ? 'border-slate-700 bg-slate-900 text-slate-300'
+                              : 'border-slate-200 bg-white text-slate-600'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
                 </section>
-                {snapshot.autobahn.length === 0 ? (
-                  <p className={`${cardBase} p-4 text-xs text-slate-400`}>
-                    Aktuell keine gemeldeten A7/A8-Baustellen oder Warnungen im Umkreis.
-                  </p>
-                ) : (
-                  snapshot.autobahn.map((inc) => (
-                    <button
-                      key={inc.id}
-                      type="button"
-                      onClick={() => triggerFlyTo(inc.lat, inc.lon, 13.5)}
-                      className={`w-full p-3.5 text-left transition hover:border-amber-500/50 ${cardBase}`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                          <Construction
-                            className={`h-3.5 w-3.5 ${
-                              inc.kind === 'warning' ? 'text-rose-400' : 'text-amber-400'
-                            }`}
-                          />
-                          {inc.road} ·{' '}
-                          {inc.kind === 'warning' ? 'Warnung' : 'Baustelle'}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs font-semibold">{inc.title}</p>
-                      {inc.subtitle && (
-                        <p className="mt-0.5 text-[11px] text-slate-400">{inc.subtitle}</p>
-                      )}
-                    </button>
-                  ))
+
+                {/* Regional BEMaS Roadworks */}
+                {roadFilter !== 'autobahn' && (
+                  <div className="space-y-2">
+                    {sortedRoadworks.length === 0 ? (
+                      <p className={`${cardBase} p-4 text-xs text-slate-400`}>
+                        Keine passenden regionalen Baustellen gemeldet.
+                      </p>
+                    ) : (
+                      sortedRoadworks.map((rw) => (
+                        <button
+                          key={rw.id}
+                          type="button"
+                          onClick={() =>
+                            triggerFlyTo(rw.lat, rw.lon, 14.6, rw.id)
+                          }
+                          className={`w-full p-3.5 text-left transition hover:border-amber-500/50 ${cardBase}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold">
+                              <Construction
+                                className={`h-3.5 w-3.5 ${
+                                  rw.severity === 'closure'
+                                    ? 'text-rose-400'
+                                    : 'text-amber-400'
+                                }`}
+                              />
+                              {rw.road}
+                            </span>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                rw.severity === 'closure'
+                                  ? 'bg-rose-500/20 text-rose-300'
+                                  : 'bg-amber-500/20 text-amber-300'
+                              }`}
+                            >
+                              {rw.severity === 'closure'
+                                ? 'Vollsperrung'
+                                : 'Einschränkung'}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs font-semibold">
+                            {rw.title}
+                          </p>
+                          {rw.description && (
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {rw.description}
+                            </p>
+                          )}
+                          {(rw.startDate || rw.endDate) && (
+                            <p className="mt-1 font-mono text-[10px] text-slate-500">
+                              {formatDateShort(rw.startDate) ?? 'aktiv'} –{' '}
+                              {formatDateShort(rw.endDate) ?? 'offen'}
+                            </p>
+                          )}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+
+                {/* Autobahn A7 & A8 Incidents */}
+                {roadFilter !== 'closures' && snapshot.autobahn.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <p className="px-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                      Autobahn A7 &amp; A8 Korridor
+                    </p>
+                    {snapshot.autobahn.map((inc) => (
+                      <button
+                        key={inc.id}
+                        type="button"
+                        onClick={() => triggerFlyTo(inc.lat, inc.lon, 13.5)}
+                        className={`w-full p-3.5 text-left transition hover:border-amber-500/50 ${cardBase}`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1.5 text-xs font-bold">
+                            <Construction
+                              className={`h-3.5 w-3.5 ${
+                                inc.kind === 'warning'
+                                  ? 'text-rose-400'
+                                  : 'text-amber-400'
+                              }`}
+                            />
+                            {inc.road} ·{' '}
+                            {inc.kind === 'warning' ? 'Warnung' : 'Baustelle'}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs font-semibold">
+                          {inc.title}
+                        </p>
+                        {inc.subtitle && (
+                          <p className="mt-0.5 text-[11px] text-slate-400">
+                            {inc.subtitle}
+                          </p>
+                        )}
+                      </button>
+                    ))}
+                  </div>
                 )}
               </div>
             )}
 
             {lens === 'water' && (
-              <WaterLensPanel snapshot={snapshot} theme={theme} onFlyTo={triggerFlyTo} />
+              <WaterLensPanel
+                snapshot={snapshot}
+                theme={theme}
+                onFlyTo={triggerFlyTo}
+              />
             )}
             {lens === 'climate' && (
-              <ClimateLensPanel snapshot={snapshot} theme={theme} onFlyTo={triggerFlyTo} />
+              <ClimateLensPanel
+                snapshot={snapshot}
+                theme={theme}
+                onFlyTo={triggerFlyTo}
+              />
             )}
-            {lens === 'mining' && <MiningLensPanel snapshot={snapshot} theme={theme} />}
+            {lens === 'mining' && (
+              <MiningLensPanel snapshot={snapshot} theme={theme} />
+            )}
           </div>
 
           {/* Legal Open-Data Attribution Footer */}
           <footer
             className={`shrink-0 border-t px-3.5 py-2 text-[10px] leading-snug text-slate-500 ${
-              dark ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'
+              dark
+                ? 'border-slate-800 bg-slate-950'
+                : 'border-slate-200 bg-white'
             }`}
           >
-            Open Data (0 €): Parken in Ulm (dl-de/by-2-0) · MobiData BW · SWU (CC-0) · Datenhub Ulm
-            (CC-0) · LHP · DWD/Bright Sky · Sensor.Community · Autobahn GmbH · © OpenStreetMap
+            Open Data (0 €): Parken in Ulm (dl-de/by-2-0) · MobiData BW / BEMaS
+            · SWU (CC-0) · Datenhub Ulm (CC-0) · LHP · DWD · Sensor.Community ·
+            Autobahn GmbH · ORS/OSRM · AWS Terrain · Esri · © OSM
           </footer>
         </aside>
 
@@ -1202,17 +1725,23 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             lens={lens}
             theme={theme}
             rankedParking={rankedParking}
-            destinationId={destinationId}
+            destination={destination}
             origin={origin}
-            isPickingOrigin={isPickingOrigin}
+            activeRoute={activeRoute}
+            routeLoading={routeLoading}
+            routeProfile={routeProfile}
+            routeViaGarage={routeViaGarage}
+            routeRoadworks={routeRoadworks}
+            pickMode={pickMode}
             selectedGarageId={selectedGarageId}
             topGarageId={recommendation.topGarageId}
-            selectedHubNumber={selectedHubNumber}
             flyTarget={flyTarget}
             onSelectGarage={setSelectedGarageId}
-            onSelectHub={handleSelectHubFromMap}
-            onPickOriginOnMap={handlePickOriginOnMap}
-            onCancelOriginPick={() => setIsPickingOrigin(false)}
+            onChangeRouteProfile={setRouteProfile}
+            onToggleRouteViaGarage={() => setRouteViaGarage((v) => !v)}
+            onRouteToGarage={handleRouteToGarage}
+            onPickPointOnMap={handlePickPointOnMap}
+            onCancelPickMode={() => setPickMode(null)}
           />
         </section>
       </main>

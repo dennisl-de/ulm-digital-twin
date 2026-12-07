@@ -1,5 +1,6 @@
 import { computeStressIndex } from '@/lib/analytics/stress-index';
 import { fetchParkingFeeds } from '@/lib/feeds/parking';
+import { loadRegionalRoadworks } from '@/lib/feeds/roadworks';
 import { fetchSwuTransitFeed } from '@/lib/feeds/swu';
 import {
   fetchAirQuality,
@@ -57,6 +58,7 @@ export async function getLiveTwinSnapshot(options?: {
     datenhubRes,
     airRes,
     autobahnRes,
+    roadworksRes,
     archive,
   ] = await Promise.all([
     fetchParkingFeeds(now),
@@ -66,6 +68,7 @@ export async function getLiveTwinSnapshot(options?: {
     fetchDatenhubSensors(now),
     fetchAirQuality(),
     fetchAutobahnIncidents(),
+    loadRegionalRoadworks(),
     readArchiveSummary(),
   ]);
 
@@ -121,6 +124,7 @@ export async function getLiveTwinSnapshot(options?: {
     },
     transit: transitRes.summary,
     autobahn: autobahnRes.incidents,
+    roadworks: roadworksRes.roadworks,
     floodGauges: floodRes.gauges,
     datenhub: datenhubRes.sensors,
     airQuality: airRes.airQuality,
@@ -129,6 +133,7 @@ export async function getLiveTwinSnapshot(options?: {
     feeds: [
       ...parkingRes.feeds,
       transitRes.feed,
+      roadworksRes.feed,
       floodRes.feed,
       datenhubRes.feed,
       airRes.feed,

@@ -1,7 +1,55 @@
 export type TwinLens = 'mobility' | 'water' | 'climate' | 'mining';
-export type MapTheme = 'dark' | 'daylight';
+export type MapTheme = 'dark' | 'daylight' | 'satellite';
 export type DestinationId = 'muenster' | 'bahnhof' | 'neu-ulm' | 'ccu' | 'uni';
 export type CameraPresetId = 'muenster' | 'donau' | 'neu-ulm' | 'uni' | 'autobahn';
+export type RouteProfile = 'driving' | 'cycling' | 'walking';
+
+export interface RouteDestination {
+  id: string;
+  label: string;
+  shortName: string;
+  subtitle?: string;
+  lat: number;
+  lon: number;
+  city?: 'ulm' | 'neu-ulm';
+  presetId?: DestinationId;
+  preferredHubNumber?: number;
+  kind: 'preset' | 'search' | 'map-click' | 'garage';
+}
+
+export interface StreetRouteResult {
+  profile: RouteProfile;
+  provider: 'openrouteservice' | 'osrm-fallback';
+  distanceMeters: number;
+  durationSeconds: number;
+  coordinates: [number, number][];
+}
+
+export interface RoadworkFeature {
+  id: string;
+  source: string;
+  road: string;
+  title: string;
+  description: string;
+  severity: 'closure' | 'restriction';
+  startDate: string | null;
+  endDate: string | null;
+  lat: number;
+  lon: number;
+  geometry:
+    | { type: 'LineString'; coordinates: [number, number][] }
+    | { type: 'Point'; coordinates: [number, number] };
+}
+
+export interface MapLayerVisibility {
+  parking: boolean;
+  baustellen: boolean;
+  autobahn: boolean;
+  water: boolean;
+  climate: boolean;
+  aircraft: boolean;
+  terrain3d: boolean;
+}
 
 export interface CameraPreset {
   id: CameraPresetId;
@@ -278,7 +326,8 @@ export interface FeedHealth {
     | 'lhp-flood'
     | 'datenhub-ulm'
     | 'air-quality'
-    | 'autobahn';
+    | 'autobahn'
+    | 'baustellen';
   label: string;
   license: string;
   status: 'live' | 'degraded' | 'offline' | 'static';
@@ -362,6 +411,7 @@ export interface TwinSnapshot {
   };
   transit: TransitSummary;
   autobahn: AutobahnIncident[];
+  roadworks: RoadworkFeature[];
   floodGauges: FloodGauge[];
   datenhub: DatenhubSensors;
   airQuality: AirQualitySummary;

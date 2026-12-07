@@ -9,36 +9,57 @@ import maplibregl, {
 import {
   buildGoogleMapsDirectionsUrl,
   CAMERA_PRESETS,
-  ULM_DESTINATIONS,
 } from '@/lib/data/ulm-catalog';
 import type {
   AircraftTrack,
   AirSensorNode,
   AutobahnIncident,
   CameraPresetId,
-  DestinationId,
   FloodGauge,
+  MapLayerVisibility,
   MapTheme,
   OriginPoint,
   ParkingFacility,
   RankedParking,
-  TransitHub,
+  RoadworkFeature,
+  RouteDestination,
+  RouteProfile,
+  StreetRouteResult,
   TwinLens,
   TwinSnapshot,
 } from '@/lib/types';
 import {
   AlertTriangle,
+  Bike,
   Box,
   Car,
   Clock,
+  Construction,
   Crosshair,
   ExternalLink,
+  Footprints,
+  Layers,
+  Loader2,
   MapPin,
+  Mountain,
   Plane,
+  Route,
   X,
 } from 'lucide-react';
 
 const OPENFREEMAP_LIBERTY_URL = 'https://tiles.openfreemap.org/styles/liberty';
+const AWS_TERRARIUM_TILES =
+  'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
+const ESRI_IMAGERY_TILES =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+const ROUTE_ANIMATION_MS = 750;
+
+const PROFILE_COLORS: Record<RouteProfile, { core: string; glow: string }> = {
+  driving: { core: '#22d3ee', glow: '#06b6d4' },
+  cycling: { core: '#34d399', glow: '#10b981' },
+  walking: { core: '#c084fc', glow: '#9333ea' },
+};
 
 function createDarkOpsStyle(base: StyleSpecification): StyleSpecification {
   const cloned: StyleSpecification = JSON.parse(JSON.stringify(base));
@@ -53,7 +74,12 @@ function createDarkOpsStyle(base: StyleSpecification): StyleSpecification {
     } else if (layer.type === 'fill') {
       if (id.includes('water')) {
         next.paint['fill-color'] = '#0b354d';
-      } else if (id.includes('park') || id.includes('wood') || id.includes('forest') || id.includes('grass')) {
+      } else if (
+        id.includes('park') ||
+        id.includes('wood') ||
+        id.includes('forest') ||
+        id.includes('grass')
+      ) {
         next.paint['fill-color'] = '#0b1e23';
       } else if (id.includes('building')) {
         next.paint['fill-color'] = '#132036';
@@ -111,21 +137,213 @@ function createDaylight3DStyle(base: StyleSpecification): StyleSpecification {
   return cloned;
 }
 
-function buildRouteLineGeoJson(
-  origin: OriginPoint | null,
-  via: { lat: number; lon: number } | null,
-  dest: { lat: number; lon: number }
-) {
-  if (!origin) {
-    return { type: 'FeatureCollection' as const, features: [] };
+function createSatellite3DStyle(base: StyleSpecification): StyleSpecification {
+  const cloned: StyleSpecification = JSON.parse(JSON.stringify(base));
+  cloned.sources = {
+    ...cloned.sources,
+    'esri-imagery': {
+      type: 'raster',
+      tiles: [ESRI_IMAGERY_TILES],
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: 'Imagery © Esri — Maxar, Earthstar Geographics',
+    },
+  };
+
+  const keptLayers: StyleSpecification['layers'] = [];
+  let insertedSatellite = false;
+
+  for (const layer of cloned.layers) {
+    const id = layer.id.toLowerCase();
+    if (layer.type === 'background') {
+      keptLayers.push({
+        ...layer,
+        paint: { ...(layer.paint ?? {}), 'background-color': '#070d18' },
+      });
+      keptLayers.push({
+        id: 'esri-world-imagery',
+        type: 'raster',
+        source: 'esri-imagery',
+        paint: {
+          'raster-opacity': 1,
+          'raster-saturation': 0.08,
+          'raster-contrast': 0.06,
+        },
+      });
+      insertedSatellite = true;
+      continue;
+    }
+
+    // Hide opaque land/water/park polygon fills so real aerial imagery shines through
+    if (layer.type === 'fill') continue;
+
+    if (layer.type === 'fill-extrusion') {
+      keptLayers.push({
+        ...layer,
+        paint: {
+          ...(layer.paint ?? {}),
+          'fill-extrusion-color': '#e2e8f0',
+          'fill-extrusion-opacity': 0.42,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      });
+      continue;
+    }
+
+    if (layer.type === 'line') {
+      if (
+        id.includes('motorway') ||
+        id.includes('trunk') ||
+        id.includes('primary') ||
+        id.includes('boundary')
+      ) {
+        keptLayers.push({
+          ...layer,
+          paint: {
+            ...(layer.paint ?? {}),
+            'line-color': id.includes('boundary') ? '#38bdf8' : '#f8fafc',
+            'line-opacity': id.includes('boundary') ? 0.55 : 0.28,
+          },
+        });
+      }
+      continue;
+    }
+
+    if (layer.type === 'symbol') {
+      keptLayers.push({
+        ...layer,
+        paint: {
+          ...(layer.paint ?? {}),
+          'text-color': '#f8fafc',
+          'text-halo-color': '#020617',
+          'text-halo-width': 1.7,
+        },
+      });
+    }
   }
-  const coords: [number, number][] = [[origin.lon, origin.lat]];
-  if (via) coords.push([via.lon, via.lat]);
-  coords.push([dest.lon, dest.lat]);
+
+  if (!insertedSatellite) {
+    keptLayers.unshift({
+      id: 'esri-world-imagery',
+      type: 'raster',
+      source: 'esri-imagery',
+    });
+  }
+
+  cloned.layers = keptLayers;
+  return cloned;
+}
+
+function buildStyleForTheme(
+  base: StyleSpecification,
+  theme: MapTheme
+): StyleSpecification {
+  if (theme === 'satellite') return createSatellite3DStyle(base);
+  if (theme === 'daylight') return createDaylight3DStyle(base);
+  return createDarkOpsStyle(base);
+}
+
+function emptyFeatureCollection() {
+  return { type: 'FeatureCollection' as const, features: [] };
+}
+
+function buildLineGeoJson(coords: [number, number][]) {
+  if (coords.length < 2) return emptyFeatureCollection();
   return {
     type: 'FeatureCollection' as const,
-    features: [{ type: 'Feature' as const, properties: {}, geometry: { type: 'LineString' as const, coordinates: coords } }],
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'LineString' as const, coordinates: coords },
+      },
+    ],
   };
+}
+
+function buildPointGeoJson(coord: [number, number] | null) {
+  if (!coord) return emptyFeatureCollection();
+  return {
+    type: 'FeatureCollection' as const,
+    features: [
+      {
+        type: 'Feature' as const,
+        properties: {},
+        geometry: { type: 'Point' as const, coordinates: coord },
+      },
+    ],
+  };
+}
+
+function buildRoadworksGeoJson(roadworks: RoadworkFeature[]) {
+  return {
+    type: 'FeatureCollection' as const,
+    features: roadworks
+      .filter((rw) => rw.geometry.type === 'LineString')
+      .map((rw) => ({
+        type: 'Feature' as const,
+        properties: {
+          id: rw.id,
+          severity: rw.severity,
+          road: rw.road,
+          title: rw.title,
+        },
+        geometry: rw.geometry,
+      })),
+  };
+}
+
+function computeCumulativeDistances(coords: [number, number][]): number[] {
+  const cum: number[] = [0];
+  for (let i = 1; i < coords.length; i += 1) {
+    const dx = coords[i][0] - coords[i - 1][0];
+    const dy = coords[i][1] - coords[i - 1][1];
+    cum.push(cum[i - 1] + Math.hypot(dx, dy));
+  }
+  return cum;
+}
+
+function sliceCoordsByDistance(
+  coords: [number, number][],
+  cumDist: number[],
+  targetDist: number
+): { sliced: [number, number][]; tip: [number, number] } {
+  if (coords.length === 0) return { sliced: [], tip: [9.9916, 48.3984] };
+  if (coords.length === 1 || targetDist <= 0) {
+    return { sliced: [coords[0]], tip: coords[0] };
+  }
+  const total = cumDist[cumDist.length - 1];
+  if (targetDist >= total) {
+    return { sliced: coords, tip: coords[coords.length - 1] };
+  }
+
+  const sliced: [number, number][] = [coords[0]];
+  for (let i = 1; i < coords.length; i += 1) {
+    if (cumDist[i] < targetDist) {
+      sliced.push(coords[i]);
+    } else {
+      const segLen = cumDist[i] - cumDist[i - 1];
+      const frac = segLen > 0 ? (targetDist - cumDist[i - 1]) / segLen : 0;
+      const tip: [number, number] = [
+        coords[i - 1][0] + (coords[i][0] - coords[i - 1][0]) * frac,
+        coords[i - 1][1] + (coords[i][1] - coords[i - 1][1]) * frac,
+      ];
+      sliced.push(tip);
+      return { sliced, tip };
+    }
+  }
+  return { sliced: coords, tip: coords[coords.length - 1] };
+}
+
+function formatGermanDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(0, 10);
+  return dt.toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
 }
 
 function parkingColors(status: ParkingFacility['status']): {
@@ -153,6 +371,7 @@ export interface MapFlyTarget {
   zoom?: number;
   pitch?: number;
   bearing?: number;
+  roadworkId?: string;
   seq: number;
 }
 
@@ -161,17 +380,23 @@ interface TwinMap3DProps {
   lens: TwinLens;
   theme: MapTheme;
   rankedParking: RankedParking[];
-  destinationId: DestinationId;
+  destination: RouteDestination;
   origin: OriginPoint | null;
-  isPickingOrigin: boolean;
+  activeRoute: StreetRouteResult | null;
+  routeLoading: boolean;
+  routeProfile: RouteProfile;
+  routeViaGarage: boolean;
+  routeRoadworks: RoadworkFeature[];
+  pickMode: 'origin' | 'destination' | null;
   selectedGarageId: string | null;
   topGarageId: string | null;
-  selectedHubNumber: number;
   flyTarget: MapFlyTarget | null;
   onSelectGarage: (garageId: string | null) => void;
-  onSelectHub: (stopNumber: number) => void;
-  onPickOriginOnMap: (lat: number, lon: number) => void;
-  onCancelOriginPick: () => void;
+  onChangeRouteProfile: (profile: RouteProfile) => void;
+  onToggleRouteViaGarage: () => void;
+  onRouteToGarage: (facility: ParkingFacility) => void;
+  onPickPointOnMap: (lat: number, lon: number) => void;
+  onCancelPickMode: () => void;
 }
 
 export function TwinMap3D({
@@ -179,62 +404,180 @@ export function TwinMap3D({
   lens,
   theme,
   rankedParking,
-  destinationId,
+  destination,
   origin,
-  isPickingOrigin,
+  activeRoute,
+  routeLoading,
+  routeProfile,
+  routeViaGarage,
+  routeRoadworks,
+  pickMode,
   selectedGarageId,
   topGarageId,
-  selectedHubNumber,
   flyTarget,
   onSelectGarage,
-  onSelectHub,
-  onPickOriginOnMap,
-  onCancelOriginPick,
+  onChangeRouteProfile,
+  onToggleRouteViaGarage,
+  onRouteToGarage,
+  onPickPointOnMap,
+  onCancelPickMode,
 }: TwinMap3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const baseStyleRef = useRef<StyleSpecification | null>(null);
   const markersRef = useRef<Marker[]>([]);
-  const isPickingRef = useRef(isPickingOrigin);
-  const onPickRef = useRef(onPickOriginOnMap);
+  const animFrameRef = useRef<number | null>(null);
+  const pickModeRef = useRef(pickMode);
+  const onPickRef = useRef(onPickPointOnMap);
+  const roadworksRef = useRef(snapshot.roadworks);
 
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [is3D, setIs3D] = useState(true);
-  const [showAircraft, setShowAircraft] = useState(false);
+  const [layerDrawerOpen, setLayerDrawerOpen] = useState(false);
+  const [layers, setLayers] = useState<MapLayerVisibility>({
+    parking: true,
+    baustellen: true,
+    autobahn: true,
+    water: false,
+    climate: false,
+    aircraft: false,
+    terrain3d: true,
+  });
   const [aircraft, setAircraft] = useState<AircraftTrack[]>([]);
+  const [inspectedRoadwork, setInspectedRoadwork] = useState<RoadworkFeature | null>(null);
   const [inspectedAutobahn, setInspectedAutobahn] = useState<AutobahnIncident | null>(null);
   const [inspectedGauge, setInspectedGauge] = useState<FloodGauge | null>(null);
   const [inspectedAir, setInspectedAir] = useState<AirSensorNode | null>(null);
 
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
   const selectedRanked =
     rankedParking.find((r) => r.facility.id === selectedGarageId) ?? null;
 
   useEffect(() => {
-    isPickingRef.current = isPickingOrigin;
-    onPickRef.current = onPickOriginOnMap;
-    if (mapRef.current) {
-      mapRef.current.getCanvas().style.cursor = isPickingOrigin ? 'crosshair' : '';
-    }
-  }, [isPickingOrigin, onPickOriginOnMap]);
+    roadworksRef.current = snapshot.roadworks;
+  }, [snapshot.roadworks]);
 
-  // Helper to ensure overlay GeoJSON sources & layers exist after every style load
+  useEffect(() => {
+    pickModeRef.current = pickMode;
+    onPickRef.current = onPickPointOnMap;
+    if (mapRef.current) {
+      mapRef.current.getCanvas().style.cursor = pickMode ? 'crosshair' : '';
+    }
+  }, [pickMode, onPickPointOnMap]);
+
+  // Keep lens-relevant layers naturally switched on when user changes lenses
+  useEffect(() => {
+    if (lens === 'water') {
+      setLayers((prev) => ({ ...prev, water: true }));
+    } else if (lens === 'climate') {
+      setLayers((prev) => ({ ...prev, climate: true }));
+    } else if (lens === 'mobility') {
+      setLayers((prev) => ({ ...prev, parking: true, baustellen: true }));
+    }
+  }, [lens]);
+
+  // Attach DEM terrain + Baustellen + animated Route overlay sources/layers after every style load
   const attachOverlayLayers = (map: maplibregl.Map) => {
-    const dest = ULM_DESTINATIONS[destinationId];
+    if (!map.getSource('terrarium-dem')) {
+      map.addSource('terrarium-dem', {
+        type: 'raster-dem',
+        tiles: [AWS_TERRARIUM_TILES],
+        encoding: 'terrarium',
+        tileSize: 256,
+        maxzoom: 14,
+        attribution: 'Elevation © AWS Terrain Tiles',
+      });
+    }
+
+    if (!map.getSource('baustellen-lines')) {
+      map.addSource('baustellen-lines', {
+        type: 'geojson',
+        data: emptyFeatureCollection(),
+      });
+      map.addLayer({
+        id: 'baustellen-line-glow',
+        type: 'line',
+        source: 'baustellen-lines',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': [
+            'case',
+            ['==', ['get', 'severity'], 'closure'],
+            '#ef4444',
+            '#f59e0b',
+          ],
+          'line-width': 10,
+          'line-blur': 4,
+          'line-opacity': 0.32,
+        },
+      });
+      map.addLayer({
+        id: 'baustellen-line-core',
+        type: 'line',
+        source: 'baustellen-lines',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': [
+            'case',
+            ['==', ['get', 'severity'], 'closure'],
+            '#ef4444',
+            '#f59e0b',
+          ],
+          'line-width': [
+            'case',
+            ['==', ['get', 'severity'], 'closure'],
+            4.8,
+            3.5,
+          ],
+          'line-opacity': 0.92,
+        },
+      });
+    }
+
     if (!map.getSource('origin-route')) {
       map.addSource('origin-route', {
         type: 'geojson',
-        data: buildRouteLineGeoJson(origin, null, dest),
+        data: emptyFeatureCollection(),
       });
       map.addLayer({
-        id: 'origin-route-line',
+        id: 'origin-route-glow',
         type: 'line',
         source: 'origin-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
-          'line-color': '#10b981',
-          'line-width': 2.6,
-          'line-dasharray': [3, 2],
-          'line-opacity': 0.85,
+          'line-color': PROFILE_COLORS[routeProfile].glow,
+          'line-width': 12,
+          'line-blur': 6,
+          'line-opacity': 0.42,
+        },
+      });
+      map.addLayer({
+        id: 'origin-route-core',
+        type: 'line',
+        source: 'origin-route',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': PROFILE_COLORS[routeProfile].core,
+          'line-width': 4.4,
+          'line-opacity': 0.98,
+        },
+      });
+    }
+
+    if (!map.getSource('origin-route-head')) {
+      map.addSource('origin-route-head', {
+        type: 'geojson',
+        data: emptyFeatureCollection(),
+      });
+      map.addLayer({
+        id: 'origin-route-head-dot',
+        type: 'circle',
+        source: 'origin-route-head',
+        paint: {
+          'circle-radius': 7,
+          'circle-color': '#ffffff',
+          'circle-stroke-width': 3.5,
+          'circle-stroke-color': PROFILE_COLORS[routeProfile].core,
         },
       });
     }
@@ -252,7 +595,7 @@ export function TwinMap3D({
         if (res.ok) {
           const base = (await res.json()) as StyleSpecification;
           baseStyleRef.current = base;
-          styleToUse = theme === 'dark' ? createDarkOpsStyle(base) : createDaylight3DStyle(base);
+          styleToUse = buildStyleForTheme(base, theme);
         }
       } catch {
         // fallback to URL directly
@@ -273,16 +616,38 @@ export function TwinMap3D({
         attributionControl: { compact: true },
       });
 
-      map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+      map.addControl(
+        new maplibregl.NavigationControl({ visualizePitch: true }),
+        'top-right'
+      );
 
       map.on('click', (ev) => {
-        if (isPickingRef.current) {
+        if (pickModeRef.current) {
           onPickRef.current(ev.lngLat.lat, ev.lngLat.lng);
-        } else {
-          setInspectedAutobahn(null);
-          setInspectedGauge(null);
-          setInspectedAir(null);
+          return;
         }
+        // Check if user clicked a Baustellen polyline directly
+        if (map.getLayer('baustellen-line-core')) {
+          const hits = map.queryRenderedFeatures(ev.point, {
+            layers: ['baustellen-line-core'],
+          });
+          const hitId = hits[0]?.properties?.id as string | undefined;
+          if (hitId) {
+            const found = roadworksRef.current.find((rw) => rw.id === hitId);
+            if (found) {
+              onSelectGarage(null);
+              setInspectedAutobahn(null);
+              setInspectedGauge(null);
+              setInspectedAir(null);
+              setInspectedRoadwork(found);
+              return;
+            }
+          }
+        }
+        setInspectedRoadwork(null);
+        setInspectedAutobahn(null);
+        setInspectedGauge(null);
+        setInspectedAir(null);
       });
 
       map.on('style.load', () => {
@@ -297,6 +662,7 @@ export function TwinMap3D({
 
     return () => {
       cancelled = true;
+      if (animFrameRef.current !== null) cancelAnimationFrame(animFrameRef.current);
       markersRef.current.forEach((m) => m.remove());
       markersRef.current = [];
       mapRef.current?.remove();
@@ -306,17 +672,16 @@ export function TwinMap3D({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Theme switch (instant cloned style swap)
+  // Theme switch (Dark 3D / Daylight / Satellit 3D)
   useEffect(() => {
     const map = mapRef.current;
     const base = baseStyleRef.current;
     if (!map || !base) return;
     setStyleLoaded(false);
-    const nextStyle = theme === 'dark' ? createDarkOpsStyle(base) : createDaylight3DStyle(base);
-    map.setStyle(nextStyle);
+    map.setStyle(buildStyleForTheme(base, theme));
   }, [theme]);
 
-  // 3D <-> 2D pitch toggle
+  // 3D <-> 2D pitch + AWS Terrarium DEM terrain toggle
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
@@ -327,7 +692,21 @@ export function TwinMap3D({
     });
   }, [is3D]);
 
-  // External flyTarget triggers (from panel clicks)
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleLoaded) return;
+    try {
+      if (is3D && layers.terrain3d && map.getSource('terrarium-dem')) {
+        map.setTerrain({ source: 'terrarium-dem', exaggeration: 1.35 });
+      } else {
+        map.setTerrain(null);
+      }
+    } catch {
+      // Ignore WebGL terrain transition edge cases
+    }
+  }, [styleLoaded, is3D, layers.terrain3d]);
+
+  // External flyTarget triggers (from sidebar clicks)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !flyTarget) return;
@@ -338,12 +717,21 @@ export function TwinMap3D({
       bearing: flyTarget.bearing ?? map.getBearing(),
       duration: 750,
     });
-  }, [flyTarget, is3D]);
+    if (flyTarget.roadworkId) {
+      const rw = snapshot.roadworks.find((item) => item.id === flyTarget.roadworkId);
+      if (rw) {
+        onSelectGarage(null);
+        setInspectedAutobahn(null);
+        setInspectedRoadwork(rw);
+      }
+    }
+  }, [flyTarget, is3D, snapshot.roadworks, onSelectGarage]);
 
   // Lens change camera framing
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+    setInspectedRoadwork(null);
     setInspectedAutobahn(null);
     setInspectedGauge(null);
     setInspectedAir(null);
@@ -366,24 +754,6 @@ export function TwinMap3D({
     }
   }, [lens, is3D]);
 
-  // Fit bounds when origin/destination changes in mobility lens
-  useEffect(() => {
-    const map = mapRef.current;
-    if (!map || !styleLoaded || lens !== 'mobility') return;
-    const dest = ULM_DESTINATIONS[destinationId];
-    if (origin) {
-      const bounds = new maplibregl.LngLatBounds(
-        [Math.min(origin.lon, dest.lon), Math.min(origin.lat, dest.lat)],
-        [Math.max(origin.lon, dest.lon), Math.max(origin.lat, dest.lat)]
-      );
-      map.fitBounds(bounds, {
-        padding: { top: 90, bottom: 110, left: 60, right: 60 },
-        maxZoom: 14.6,
-        duration: 700,
-      });
-    }
-  }, [origin, destinationId, styleLoaded, lens]);
-
   // Fly to selected garage
   useEffect(() => {
     const map = mapRef.current;
@@ -400,7 +770,7 @@ export function TwinMap3D({
 
   // Optional ADS-B live aircraft polling (only when toggled ON)
   useEffect(() => {
-    if (!showAircraft) {
+    if (!layers.aircraft) {
       setAircraft([]);
       return;
     }
@@ -421,34 +791,126 @@ export function TwinMap3D({
       active = false;
       clearInterval(timer);
     };
-  }, [showAircraft]);
+  }, [layers.aircraft]);
 
-  // Update GeoJSON overlay sources (origin route when active)
+  // Update Baustellen WebGL polylines
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !styleLoaded) return;
+    const src = map.getSource('baustellen-lines') as GeoJSONSource | undefined;
+    if (!src) return;
+    src.setData(
+      layers.baustellen
+        ? buildRoadworksGeoJson(snapshot.roadworks)
+        : emptyFeatureCollection()
+    );
+  }, [styleLoaded, layers.baustellen, snapshot.roadworks]);
+
+  // Fast (~750 ms) modern ease-out animated street route draw + camera framing
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleLoaded) return;
 
-    const dest = ULM_DESTINATIONS[destinationId];
-    const focusGarage =
-      rankedParking.find((r) => r.facility.id === (selectedGarageId ?? topGarageId))
-        ?.facility ?? null;
+    if (animFrameRef.current !== null) {
+      cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = null;
+    }
 
-    const showMobilityOverlays = lens === 'mobility' || lens === 'mining';
     const routeSrc = map.getSource('origin-route') as GeoJSONSource | undefined;
-    if (routeSrc) {
-      routeSrc.setData(
-        showMobilityOverlays
-          ? buildRouteLineGeoJson(
-              origin,
-              focusGarage ? { lat: focusGarage.lat, lon: focusGarage.lon } : null,
-              dest
-            )
-          : { type: 'FeatureCollection', features: [] }
+    const headSrc = map.getSource('origin-route-head') as GeoJSONSource | undefined;
+    if (!routeSrc || !headSrc) return;
+
+    const colors = PROFILE_COLORS[activeRoute?.profile ?? routeProfile];
+    if (map.getLayer('origin-route-core')) {
+      map.setPaintProperty('origin-route-core', 'line-color', colors.core);
+    }
+    if (map.getLayer('origin-route-glow')) {
+      map.setPaintProperty('origin-route-glow', 'line-color', colors.glow);
+    }
+    if (map.getLayer('origin-route-head-dot')) {
+      map.setPaintProperty(
+        'origin-route-head-dot',
+        'circle-stroke-color',
+        colors.core
       );
     }
-  }, [styleLoaded, lens, destinationId, origin, selectedGarageId, topGarageId, rankedParking]);
 
-  // Render Lens-Driven Markers
+    if (!origin || !activeRoute || activeRoute.coordinates.length < 2) {
+      routeSrc.setData(emptyFeatureCollection());
+      headSrc.setData(emptyFeatureCollection());
+      return;
+    }
+
+    const coords = activeRoute.coordinates;
+
+    // Fit full route nicely into view
+    let minLon = coords[0][0];
+    let maxLon = coords[0][0];
+    let minLat = coords[0][1];
+    let maxLat = coords[0][1];
+    for (const [lon, lat] of coords) {
+      if (lon < minLon) minLon = lon;
+      if (lon > maxLon) maxLon = lon;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    }
+    map.fitBounds(
+      [
+        [minLon, minLat],
+        [maxLon, maxLat],
+      ],
+      {
+        padding: { top: 96, bottom: 120, left: 64, right: 64 },
+        maxZoom: 15.2,
+        duration: 550,
+      }
+    );
+
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReducedMotion) {
+      routeSrc.setData(buildLineGeoJson(coords));
+      headSrc.setData(emptyFeatureCollection());
+      return;
+    }
+
+    const cumDist = computeCumulativeDistances(coords);
+    const totalDist = cumDist[cumDist.length - 1];
+    const startTs = performance.now();
+
+    const tick = (nowTs: number) => {
+      const linearT = Math.min(1, (nowTs - startTs) / ROUTE_ANIMATION_MS);
+      const easedT = 1 - Math.pow(1 - linearT, 3);
+      const { sliced, tip } = sliceCoordsByDistance(
+        coords,
+        cumDist,
+        easedT * totalDist
+      );
+
+      routeSrc.setData(buildLineGeoJson(sliced));
+      if (linearT < 1) {
+        headSrc.setData(buildPointGeoJson(tip));
+        animFrameRef.current = requestAnimationFrame(tick);
+      } else {
+        routeSrc.setData(buildLineGeoJson(coords));
+        headSrc.setData(emptyFeatureCollection());
+        animFrameRef.current = null;
+      }
+    };
+
+    animFrameRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (animFrameRef.current !== null) {
+        cancelAnimationFrame(animFrameRef.current);
+        animFrameRef.current = null;
+      }
+    };
+  }, [styleLoaded, origin, activeRoute, routeProfile]);
+
+  // Render Layer-Driven Markers
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleLoaded) return;
@@ -456,39 +918,46 @@ export function TwinMap3D({
     markersRef.current.forEach((m) => m.remove());
     markersRef.current = [];
 
-    const addMarker = (el: HTMLElement, lon: number, lat: number, anchor?: 'bottom' | 'center') => {
+    const addMarker = (
+      el: HTMLElement,
+      lon: number,
+      lat: number,
+      anchor?: 'bottom' | 'center'
+    ) => {
       const m = new maplibregl.Marker({ element: el, anchor: anchor ?? 'center' })
         .setLngLat([lon, lat])
         .addTo(map);
       markersRef.current.push(m);
     };
 
-    // --- LENS: MOBILITY / MINING ---
-    if (lens === 'mobility' || lens === 'mining') {
-      const dest = ULM_DESTINATIONS[destinationId];
-      // Only show Start & Ziel pins when the user actively selected a Start point
-      if (origin) {
-        const destEl = document.createElement('div');
-        destEl.className = 'flex flex-col items-center pointer-events-none select-none';
-        destEl.innerHTML = `
-          <div style="background:#06b6d4;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(6,182,212,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
-            Ziel: ${dest.shortName}
-          </div>
-          <div style="width:10px;height:10px;border-radius:999px;background:#06b6d4;border:2px solid #fff;margin-top:3px;"></div>
-        `;
-        addMarker(destEl, dest.lon, dest.lat, 'bottom');
+    // Start & Ziel pins only show when user actively chose a Start point (or custom non-default Ziel)
+    const showDestPin = Boolean(origin) || destination.kind !== 'preset';
+    if (showDestPin) {
+      const destEl = document.createElement('div');
+      destEl.className = 'flex flex-col items-center pointer-events-none select-none';
+      destEl.innerHTML = `
+        <div style="background:#06b6d4;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(6,182,212,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
+          Ziel: ${destination.shortName.slice(0, 24)}
+        </div>
+        <div style="width:10px;height:10px;border-radius:999px;background:#06b6d4;border:2px solid #fff;margin-top:3px;"></div>
+      `;
+      addMarker(destEl, destination.lon, destination.lat, 'bottom');
+    }
 
-        const origEl = document.createElement('div');
-        origEl.className = 'flex flex-col items-center pointer-events-none select-none';
-        origEl.innerHTML = `
-          <div style="background:#10b981;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(16,185,129,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
-            Start: ${origin.label.slice(0, 22)}
-          </div>
-          <div style="width:10px;height:10px;border-radius:999px;background:#10b981;border:2px solid #fff;margin-top:3px;"></div>
-        `;
-        addMarker(origEl, origin.lon, origin.lat, 'bottom');
-      }
+    if (origin) {
+      const origEl = document.createElement('div');
+      origEl.className = 'flex flex-col items-center pointer-events-none select-none';
+      origEl.innerHTML = `
+        <div style="background:#10b981;color:#020617;font-size:11px;font-weight:800;padding:3px 9px;border-radius:999px;box-shadow:0 4px 16px rgba(16,185,129,0.45);white-space:nowrap;border:1.5px solid #ffffff;">
+          Start: ${origin.label.slice(0, 22)}
+        </div>
+        <div style="width:10px;height:10px;border-radius:999px;background:#10b981;border:2px solid #fff;margin-top:3px;"></div>
+      `;
+      addMarker(origEl, origin.lon, origin.lat, 'bottom');
+    }
 
+    // --- LAYER: PARKHÄUSER ---
+    if (layers.parking) {
       for (const item of rankedParking) {
         const f = item.facility;
         const c = parkingColors(f.status);
@@ -516,38 +985,78 @@ export function TwinMap3D({
           btn.innerHTML = `<span style="font-family:sans-serif;font-weight:700;">Parkhaus</span>`;
         }
         btn.addEventListener('click', (ev) => {
-          if (isPickingRef.current) return;
+          if (pickModeRef.current) return;
           ev.stopPropagation();
+          setInspectedRoadwork(null);
           setInspectedAutobahn(null);
           onSelectGarage(f.id);
         });
         addMarker(btn, f.lon, f.lat);
       }
+    }
 
-      // Autobahn A7 / A8 markers
+    // --- LAYER: BAUSTELLEN ULM & REGION (BEMaS BW) ---
+    if (layers.baustellen) {
+      for (const rw of snapshot.roadworks) {
+        const isClosure = rw.severity === 'closure';
+        const isOnRoute = routeRoadworks.some((r) => r.id === rw.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.style.cssText = `
+          display:inline-flex;align-items:center;gap:3px;
+          padding:${isOnRoute ? '4px 8px' : '2.5px 6px'};
+          border-radius:8px;
+          background:${isClosure ? '#dc2626' : '#d97706'};
+          color:#ffffff;
+          border:${isOnRoute ? '2px solid #fef08a' : '1.5px solid #ffffff'};
+          box-shadow:${isOnRoute ? '0 0 0 4px rgba(250,204,21,0.38), 0 4px 12px rgba(0,0,0,0.45)' : '0 2px 8px rgba(0,0,0,0.35)'};
+          font-family:var(--font-mono), monospace;
+          font-size:10px;
+          font-weight:800;
+          cursor:pointer;
+          white-space:nowrap;
+        `;
+        btn.textContent = `${isClosure ? '⛔' : '🚧'} ${rw.road}`;
+        btn.addEventListener('click', (ev) => {
+          if (pickModeRef.current) return;
+          ev.stopPropagation();
+          onSelectGarage(null);
+          setInspectedAutobahn(null);
+          setInspectedGauge(null);
+          setInspectedAir(null);
+          setInspectedRoadwork(rw);
+        });
+        addMarker(btn, rw.lon, rw.lat);
+      }
+    }
+
+    // --- LAYER: AUTOBAHN A7 / A8 ---
+    if (layers.autobahn) {
       for (const inc of snapshot.autobahn) {
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.style.cssText = `
           display:inline-flex;align-items:center;gap:3px;
           padding:3px 7px;border-radius:8px;
-          background:${inc.kind === 'warning' ? '#dc2626' : '#d97706'};
+          background:${inc.kind === 'warning' ? '#dc2626' : '#b45309'};
           color:#ffffff;border:1.5px solid #ffffff;
           box-shadow:0 3px 10px rgba(0,0,0,0.35);
           font-family:var(--font-mono), monospace;font-size:10px;font-weight:800;cursor:pointer;
         `;
         btn.textContent = `${inc.road} ${inc.kind === 'warning' ? '⚠' : '🚧'}`;
         btn.addEventListener('click', (ev) => {
+          if (pickModeRef.current) return;
           ev.stopPropagation();
           onSelectGarage(null);
+          setInspectedRoadwork(null);
           setInspectedAutobahn(inc);
         });
         addMarker(btn, inc.lon, inc.lat);
       }
     }
 
-    // --- LENS: DONAU & HOCHWASSER ---
-    if (lens === 'water') {
+    // --- LAYER: DONAU & HOCHWASSER ---
+    if (layers.water) {
       for (const g of snapshot.floodGauges) {
         const bg =
           g.lhpClass === 0 ? '#0284c7' : g.lhpClass <= 2 ? '#d97706' : '#dc2626';
@@ -562,7 +1071,9 @@ export function TwinMap3D({
         `;
         btn.innerHTML = `<span>💧 ${g.name}</span><span style="background:rgba(0,0,0,0.22);padding:1px 5px;border-radius:99px;font-family:monospace;">MS ${g.lhpClass}</span>`;
         btn.addEventListener('click', (ev) => {
+          if (pickModeRef.current) return;
           ev.stopPropagation();
+          setInspectedRoadwork(null);
           setInspectedGauge(g);
         });
         addMarker(btn, g.lon, g.lat);
@@ -577,8 +1088,8 @@ export function TwinMap3D({
       }
     }
 
-    // --- LENS: KLIMA & LUFT ---
-    if (lens === 'climate') {
+    // --- LAYER: KLIMA & LUFT ---
+    if (layers.climate) {
       for (const s of snapshot.airQuality.sensors) {
         const pm = s.pm25 ?? s.pm10 ?? 0;
         const bg = pm <= 12 ? '#059669' : pm <= 25 ? '#d97706' : '#dc2626';
@@ -592,7 +1103,9 @@ export function TwinMap3D({
         `;
         btn.textContent = s.pm25 !== null ? `PM2.5 ${s.pm25}` : `PM10 ${s.pm10}`;
         btn.addEventListener('click', (ev) => {
+          if (pickModeRef.current) return;
           ev.stopPropagation();
+          setInspectedRoadwork(null);
           setInspectedAir(s);
         });
         addMarker(btn, s.lon, s.lat);
@@ -607,8 +1120,8 @@ export function TwinMap3D({
       }
     }
 
-    // --- OPTIONAL LIVE AIRCRAFT OVERLAY (ADS-B) ---
-    if (showAircraft) {
+    // --- LAYER: LIVE AIRCRAFT (ADS-B) ---
+    if (layers.aircraft) {
       for (const ac of aircraft) {
         const el = document.createElement('div');
         const rot = ac.trackDeg ?? 0;
@@ -620,20 +1133,15 @@ export function TwinMap3D({
     }
   }, [
     styleLoaded,
-    lens,
-    theme,
-    dark,
+    layers,
     snapshot,
     rankedParking,
-    destinationId,
+    destination,
     origin,
     selectedGarageId,
-    topGarageId,
-    selectedHubNumber,
-    showAircraft,
+    routeRoadworks,
     aircraft,
     onSelectGarage,
-    onSelectHub,
   ]);
 
   const handleCameraPreset = (id: CameraPresetId) => {
@@ -647,6 +1155,10 @@ export function TwinMap3D({
     });
   };
 
+  const activeLayerCount = Object.values(layers).filter(Boolean).length;
+  const toggleLayer = (key: keyof MapLayerVisibility) =>
+    setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
+
   return (
     <div
       className={`relative h-full w-full overflow-hidden ${
@@ -655,7 +1167,7 @@ export function TwinMap3D({
     >
       <div ref={containerRef} className="h-full w-full" />
 
-      {/* Top-Left 3D Camera Presets & Toggles */}
+      {/* Top-Left 3D / Layer Drawer / Camera Presets */}
       <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pr-12">
         <button
           type="button"
@@ -665,28 +1177,140 @@ export function TwinMap3D({
               ? 'border-cyan-400/60 bg-slate-900/90 text-cyan-300'
               : 'border-slate-300 bg-white/95 text-slate-700'
           }`}
+          title="3D-Ansicht mit Gebäuden & Höhenmodell umschalten"
         >
           <Box className="h-3.5 w-3.5" />
           {is3D ? '3D' : '2D'}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setShowAircraft((v) => !v)}
-          className={`pointer-events-auto inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition ${
-            showAircraft
-              ? 'border-sky-400 bg-sky-500/20 text-sky-300'
-              : dark
-                ? 'border-slate-700 bg-slate-900/85 text-slate-300 hover:border-slate-500'
-                : 'border-slate-200 bg-white/95 text-slate-600 hover:bg-slate-50'
-          }`}
-          title="Live-Flugzeuge im 30-NM-Korridor über Ulm (adsb.lol, 0 €)"
-        >
-          <Plane className="h-3.5 w-3.5" />
-          <span className="hidden sm:inline">
-            Flüge{showAircraft ? ` (${aircraft.length})` : ''}
-          </span>
-        </button>
+        {/* Collapsible Layer Drawer Trigger */}
+        <div className="pointer-events-auto relative">
+          <button
+            type="button"
+            onClick={() => setLayerDrawerOpen((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur transition ${
+              layerDrawerOpen
+                ? 'border-cyan-400 bg-cyan-500 text-slate-950'
+                : dark
+                  ? 'border-slate-700 bg-slate-900/90 text-slate-200 hover:border-cyan-500/60'
+                  : 'border-slate-200 bg-white/95 text-slate-700 hover:bg-slate-50'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Layer</span>
+            <span
+              className={`rounded-full px-1.5 py-0.2 font-mono text-[10px] font-bold ${
+                layerDrawerOpen
+                  ? 'bg-slate-950/20 text-slate-950'
+                  : 'bg-cyan-500/20 text-cyan-300'
+              }`}
+            >
+              {activeLayerCount}
+            </span>
+          </button>
+
+          {layerDrawerOpen && (
+            <div
+              className={`absolute top-full left-0 z-30 mt-2 w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md ${
+                dark
+                  ? 'border-slate-700 bg-slate-950/95 text-slate-100'
+                  : 'border-slate-200 bg-white/98 text-slate-900'
+              }`}
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <span className="text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                  Karten-Layer (0 € Open Data)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setLayerDrawerOpen(false)}
+                  className="rounded p-0.5 text-slate-400 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+              <div className="space-y-1">
+                {(
+                  [
+                    {
+                      key: 'parking',
+                      label: 'Parkhäuser Ulm & NU',
+                      badge: `${snapshot.parking.length}`,
+                    },
+                    {
+                      key: 'baustellen',
+                      label: 'Baustellen (BEMaS BW)',
+                      badge: `${snapshot.roadworks.length}`,
+                    },
+                    {
+                      key: 'autobahn',
+                      label: 'Autobahn A7 / A8',
+                      badge: `${snapshot.autobahn.length}`,
+                    },
+                    {
+                      key: 'water',
+                      label: 'Donau & Hochwasser',
+                      badge: `${snapshot.floodGauges.length}`,
+                    },
+                    {
+                      key: 'climate',
+                      label: 'Feinstaub & Glatteis',
+                      badge: `${snapshot.airQuality.sensors.length}`,
+                    },
+                    {
+                      key: 'aircraft',
+                      label: 'Live-Flüge (ADS-B)',
+                      badge: layers.aircraft ? `${aircraft.length}` : 'aus',
+                      icon: Plane,
+                    },
+                    {
+                      key: 'terrain3d',
+                      label: '3D-Gelände (Höhenmodell)',
+                      badge: is3D ? 'DEM' : 'nur 3D',
+                      icon: Mountain,
+                    },
+                  ] as Array<{
+                    key: keyof MapLayerVisibility;
+                    label: string;
+                    badge: string;
+                  }>
+                ).map((item) => {
+                  const on = layers[item.key];
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => toggleLayer(item.key)}
+                      className={`flex w-full items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-medium transition ${
+                        on
+                          ? dark
+                            ? 'bg-cyan-500/15 text-cyan-200'
+                            : 'bg-cyan-50 text-cyan-950'
+                          : dark
+                            ? 'text-slate-400 hover:bg-slate-800/80'
+                            : 'text-slate-600 hover:bg-slate-100'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <span
+                          className={`h-2.5 w-2.5 rounded-full border ${
+                            on
+                              ? 'border-cyan-300 bg-cyan-400'
+                              : 'border-slate-500 bg-transparent'
+                          }`}
+                        />
+                        {item.label}
+                      </span>
+                      <span className="font-mono text-[10px] opacity-75">
+                        {item.badge}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="pointer-events-auto hidden items-center gap-1 rounded-full border border-slate-700/60 bg-slate-900/80 p-1 backdrop-blur md:flex">
           {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((id) => (
@@ -702,14 +1326,26 @@ export function TwinMap3D({
         </div>
       </div>
 
-      {/* Map-Click Origin Pick Banner */}
-      {isPickingOrigin && (
-        <div className="absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border border-emerald-400 bg-slate-900/95 px-4 py-2 text-xs font-semibold text-white shadow-xl">
-          <Crosshair className="h-4 w-4 text-emerald-400" />
-          <span>Klicke auf die Karte, um deinen Startpunkt zu setzen</span>
+      {/* Map-Click Pick Banner (Origin or Destination) */}
+      {pickMode && (
+        <div
+          className={`absolute top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-slate-900/95 px-4 py-2 text-xs font-semibold text-white shadow-xl ${
+            pickMode === 'origin' ? 'border-emerald-400' : 'border-cyan-400'
+          }`}
+        >
+          <Crosshair
+            className={`h-4 w-4 ${
+              pickMode === 'origin' ? 'text-emerald-400' : 'text-cyan-400'
+            }`}
+          />
+          <span>
+            {pickMode === 'origin'
+              ? 'Klicke auf die Karte, um deinen Startpunkt zu setzen'
+              : 'Klicke auf die Karte, um dein Ziel zu setzen'}
+          </span>
           <button
             type="button"
-            onClick={onCancelOriginPick}
+            onClick={onCancelPickMode}
             className="ml-1 rounded-full bg-white/15 px-2 py-0.5 text-[11px] hover:bg-white/25"
           >
             Abbrechen
@@ -717,8 +1353,122 @@ export function TwinMap3D({
         </div>
       )}
 
+      {/* Floating Street Route HUD (active whenever Start is chosen) */}
+      {origin &&
+        !selectedRanked &&
+        !inspectedRoadwork &&
+        !inspectedAutobahn &&
+        !inspectedGauge &&
+        !inspectedAir && (
+          <div
+            className={`absolute bottom-8 left-3 z-10 flex max-w-[calc(100%-24px)] flex-wrap items-center gap-2 rounded-2xl border px-3 py-2 shadow-2xl backdrop-blur-md ${
+              dark
+                ? 'border-slate-700/90 bg-slate-950/90 text-slate-100'
+                : 'border-slate-200 bg-white/95 text-slate-900'
+            }`}
+          >
+            {/* Mode Switcher */}
+            <div
+              className={`flex items-center gap-0.5 rounded-xl p-0.5 ${
+                dark ? 'bg-slate-900' : 'bg-slate-100'
+              }`}
+            >
+              {(
+                [
+                  { id: 'driving', label: 'Auto', icon: Car },
+                  { id: 'cycling', label: 'Rad', icon: Bike },
+                  { id: 'walking', label: 'Fuß', icon: Footprints },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const active = routeProfile === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onChangeRouteProfile(id)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                      active
+                        ? 'bg-cyan-500 text-slate-950'
+                        : dark
+                          ? 'text-slate-300 hover:bg-slate-800'
+                          : 'text-slate-600 hover:bg-white'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Distance & Duration */}
+            <div className="flex items-center gap-2 text-xs">
+              {routeLoading ? (
+                <span className="inline-flex items-center gap-1.5 text-cyan-400">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Berechne Straßenroute...
+                </span>
+              ) : activeRoute ? (
+                <>
+                  <span className="inline-flex items-center gap-1 font-mono font-bold">
+                    <Route className="h-3.5 w-3.5 text-cyan-400" />
+                    {(activeRoute.distanceMeters / 1000).toFixed(1).replace('.', ',')} km
+                  </span>
+                  <span className="font-mono font-bold text-emerald-400">
+                    {Math.max(1, Math.round(activeRoute.durationSeconds / 60))} Min
+                  </span>
+                  <span className="hidden rounded bg-slate-700/40 px-1.5 py-0.5 font-mono text-[9px] text-slate-400 sm:inline">
+                    {activeRoute.provider === 'openrouteservice' ? 'ORS' : 'OSRM'}
+                  </span>
+                </>
+              ) : (
+                <span className="text-slate-400">Route nicht verfügbar</span>
+              )}
+            </div>
+
+            {/* Optional Via Parkhaus toggle for driving */}
+            {routeProfile === 'driving' && topGarageId && (
+              <button
+                type="button"
+                onClick={onToggleRouteViaGarage}
+                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                  routeViaGarage
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-300'
+                    : dark
+                      ? 'border-slate-700 bg-slate-900 text-slate-300 hover:border-slate-500'
+                      : 'border-slate-200 bg-slate-50 text-slate-600'
+                }`}
+                title="Route über das beste bzw. gewählte Parkhaus führen"
+              >
+                {routeViaGarage ? '✓ via Parkhaus' : '+ via Parkhaus'}
+              </button>
+            )}
+
+            {/* Baustellen-on-Route Alert Chip */}
+            {routeRoadworks.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const first = routeRoadworks[0];
+                  setInspectedRoadwork(first);
+                  mapRef.current?.flyTo({
+                    center: [first.lon, first.lat],
+                    zoom: 15.2,
+                    duration: 600,
+                  });
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-bold text-amber-300 ring-1 ring-amber-400/50 hover:bg-amber-500/30"
+              >
+                <AlertTriangle className="h-3.5 w-3.5" />
+                {routeRoadworks.length}{' '}
+                {routeRoadworks.length === 1 ? 'Baustelle' : 'Baustellen'} auf Route
+              </button>
+            )}
+          </div>
+        )}
+
       {/* Inspector: Selected Garage */}
-      {selectedRanked && (lens === 'mobility' || lens === 'mining') && (
+      {selectedRanked && (
         <div
           className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
             dark
@@ -729,7 +1479,9 @@ export function TwinMap3D({
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <h4 className="truncate text-sm font-bold">{selectedRanked.facility.name}</h4>
+                <h4 className="truncate text-sm font-bold">
+                  {selectedRanked.facility.name}
+                </h4>
                 {selectedRanked.facility.city === 'neu-ulm' && (
                   <span className="rounded-full bg-indigo-500/20 px-2 py-0.5 text-[10px] font-bold text-indigo-300">
                     NEU-ULM
@@ -765,7 +1517,8 @@ export function TwinMap3D({
                 {selectedRanked.facility.hasRealtime ? 'Frei' : 'Kapazität'}
               </p>
               <p className="font-mono text-lg font-bold">
-                {selectedRanked.facility.hasRealtime && selectedRanked.facility.vacant !== null
+                {selectedRanked.facility.hasRealtime &&
+                selectedRanked.facility.vacant !== null
                   ? selectedRanked.facility.vacant
                   : selectedRanked.facility.total}
               </p>
@@ -793,8 +1546,12 @@ export function TwinMap3D({
               </p>
             </div>
             <div>
-              <p className="text-[10px] font-medium text-slate-400 uppercase">Fußweg</p>
-              <p className="font-mono text-lg font-bold">~{selectedRanked.walkMinutes}m</p>
+              <p className="text-[10px] font-medium text-slate-400 uppercase">
+                Fußweg
+              </p>
+              <p className="font-mono text-lg font-bold">
+                ~{selectedRanked.walkMinutes}m
+              </p>
               <p className="font-mono text-[10px] text-slate-400">
                 {selectedRanked.distanceMeters} m
               </p>
@@ -809,88 +1566,101 @@ export function TwinMap3D({
             </p>
           )}
 
-          <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-700/40 pt-2.5">
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-700/40 pt-2.5">
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
               {selectedRanked.facility.hasRealtime ? (
                 <>
-                  <Clock className="h-3 w-3" /> vor {selectedRanked.facility.ageMinutes} Min
+                  <Clock className="h-3 w-3" /> vor{' '}
+                  {selectedRanked.facility.ageMinutes} Min
                 </>
               ) : (
                 <>
-                  <Car className="h-3 w-3" /> SWU: {selectedRanked.facility.nearestStopName}
+                  <Car className="h-3 w-3" /> SWU:{' '}
+                  {selectedRanked.facility.nearestStopName}
                 </>
               )}
             </span>
-            <a
-              href={buildGoogleMapsDirectionsUrl(
-                selectedRanked.facility.lat,
-                selectedRanked.facility.lon,
-                origin
-              )}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400"
-            >
-              {origin ? 'Route ab Start' : 'Route'}
-              <ExternalLink className="h-3 w-3" />
-            </a>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  onRouteToGarage(selectedRanked.facility);
+                  onSelectGarage(null);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400"
+              >
+                <Route className="h-3 w-3" />
+                Als Ziel
+              </button>
+              <a
+                href={buildGoogleMapsDirectionsUrl(
+                  selectedRanked.facility.lat,
+                  selectedRanked.facility.lon,
+                  origin
+                )}
+                target="_blank"
+                rel="noreferrer"
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${
+                  dark
+                    ? 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+                    : 'border-slate-300 bg-slate-50 text-slate-700'
+                }`}
+              >
+                Maps
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
           </div>
         </div>
       )}
 
-      {/* Inspector: Autobahn / Flood Gauge / Air Sensor */}
-      {(inspectedAutobahn || inspectedGauge || inspectedAir) && (
+      {/* Inspector: Regional Baustelle (BEMaS BW) */}
+      {inspectedRoadwork && !selectedRanked && (
         <div
-          className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-sm rounded-2xl border p-3.5 shadow-2xl backdrop-blur ${
+          className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-md rounded-2xl border p-4 shadow-2xl backdrop-blur ${
             dark
               ? 'border-slate-700 bg-slate-900/95 text-slate-100'
               : 'border-slate-200 bg-white/98 text-slate-900'
           }`}
         >
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 text-xs">
-              {inspectedAutobahn && (
-                <>
-                  <p className="font-bold text-amber-400">
-                    {inspectedAutobahn.road} ·{' '}
-                    {inspectedAutobahn.kind === 'warning' ? 'Verkehrswarnung' : 'Baustelle'}
-                  </p>
-                  <p className="mt-1 font-semibold">{inspectedAutobahn.title}</p>
-                  {inspectedAutobahn.subtitle && (
-                    <p className="mt-0.5 text-slate-400">{inspectedAutobahn.subtitle}</p>
-                  )}
-                </>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                    inspectedRoadwork.severity === 'closure'
+                      ? 'bg-rose-500 text-white'
+                      : 'bg-amber-500 text-slate-950'
+                  }`}
+                >
+                  <Construction className="h-3 w-3" />
+                  {inspectedRoadwork.severity === 'closure'
+                    ? 'Vollsperrung'
+                    : 'Baustelle'}
+                </span>
+                <span className="font-mono text-xs font-bold text-cyan-400">
+                  {inspectedRoadwork.road}
+                </span>
+              </div>
+              <h4 className="mt-1.5 text-sm font-bold">{inspectedRoadwork.title}</h4>
+              {inspectedRoadwork.description && (
+                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                  {inspectedRoadwork.description}
+                </p>
               )}
-              {inspectedGauge && (
-                <>
-                  <p className="font-bold text-cyan-400">
-                    Pegel {inspectedGauge.name} ({inspectedGauge.water})
-                  </p>
-                  <p className="mt-1">
-                    {inspectedGauge.stateClassName} (Meldestufe {inspectedGauge.lhpClass})
-                  </p>
-                  <p className="mt-0.5 text-slate-400">Stand: {inspectedGauge.timestamp}</p>
-                </>
+              {(inspectedRoadwork.startDate || inspectedRoadwork.endDate) && (
+                <p className="mt-2 font-mono text-[11px] text-slate-300">
+                  Zeitraum: {formatGermanDate(inspectedRoadwork.startDate) ?? 'aktiv'} –{' '}
+                  {formatGermanDate(inspectedRoadwork.endDate) ?? 'offen'}
+                </p>
               )}
-              {inspectedAir && (
-                <>
-                  <p className="font-bold text-emerald-400">
-                    Sensor.Community #{inspectedAir.id}
-                  </p>
-                  <p className="mt-1 font-mono">
-                    PM2.5: {inspectedAir.pm25 ?? '–'} µg/m³ · PM10: {inspectedAir.pm10 ?? '–'} µg/m³
-                  </p>
-                  <p className="mt-0.5 text-slate-400">Messzeit: {inspectedAir.timestamp} UTC</p>
-                </>
-              )}
+              <p className="mt-1 text-[10px] text-slate-500">
+                Quelle: MobiData BW / SVZ-BW BEMaS ({inspectedRoadwork.source})
+              </p>
             </div>
             <button
               type="button"
-              onClick={() => {
-                setInspectedAutobahn(null);
-                setInspectedGauge(null);
-                setInspectedAir(null);
-              }}
+              onClick={() => setInspectedRoadwork(null)}
               className="rounded-lg p-1 text-slate-400 hover:text-white"
             >
               <X className="h-4 w-4" />
@@ -898,6 +1668,79 @@ export function TwinMap3D({
           </div>
         </div>
       )}
+
+      {/* Inspector: Autobahn / Flood Gauge / Air Sensor */}
+      {(inspectedAutobahn || inspectedGauge || inspectedAir) &&
+        !selectedRanked &&
+        !inspectedRoadwork && (
+          <div
+            className={`absolute right-3 bottom-9 left-3 z-20 mx-auto max-w-sm rounded-2xl border p-3.5 shadow-2xl backdrop-blur ${
+              dark
+                ? 'border-slate-700 bg-slate-900/95 text-slate-100'
+                : 'border-slate-200 bg-white/98 text-slate-900'
+            }`}
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0 text-xs">
+                {inspectedAutobahn && (
+                  <>
+                    <p className="font-bold text-amber-400">
+                      {inspectedAutobahn.road} ·{' '}
+                      {inspectedAutobahn.kind === 'warning'
+                        ? 'Verkehrswarnung'
+                        : 'Baustelle'}
+                    </p>
+                    <p className="mt-1 font-semibold">{inspectedAutobahn.title}</p>
+                    {inspectedAutobahn.subtitle && (
+                      <p className="mt-0.5 text-slate-400">
+                        {inspectedAutobahn.subtitle}
+                      </p>
+                    )}
+                  </>
+                )}
+                {inspectedGauge && (
+                  <>
+                    <p className="font-bold text-cyan-400">
+                      Pegel {inspectedGauge.name} ({inspectedGauge.water})
+                    </p>
+                    <p className="mt-1">
+                      {inspectedGauge.stateClassName} (Meldestufe{' '}
+                      {inspectedGauge.lhpClass})
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      Stand: {inspectedGauge.timestamp}
+                    </p>
+                  </>
+                )}
+                {inspectedAir && (
+                  <>
+                    <p className="font-bold text-emerald-400">
+                      Sensor.Community #{inspectedAir.id}
+                    </p>
+                    <p className="mt-1 font-mono">
+                      PM2.5: {inspectedAir.pm25 ?? '–'} µg/m³ · PM10:{' '}
+                      {inspectedAir.pm10 ?? '–'} µg/m³
+                    </p>
+                    <p className="mt-0.5 text-slate-400">
+                      Messzeit: {inspectedAir.timestamp} UTC
+                    </p>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectedAutobahn(null);
+                  setInspectedGauge(null);
+                  setInspectedAir(null);
+                }}
+                className="rounded-lg p-1 text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
     </div>
   );
 }

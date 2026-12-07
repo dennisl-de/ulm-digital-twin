@@ -36,7 +36,7 @@ export function WaterLensPanel({
   theme: MapTheme;
   onFlyTo: (lat: number, lon: number, zoom?: number) => void;
 }) {
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
   const maxClass = snapshot.floodGauges.reduce((m, g) => Math.max(m, g.lhpClass), 0);
 
   return (
@@ -204,7 +204,7 @@ export function ClimateLensPanel({
   theme: MapTheme;
   onFlyTo: (lat: number, lon: number, zoom?: number) => void;
 }) {
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
   const iceTemp = snapshot.datenhub.roadSurfaceTempC;
   const iceRisk = iceTemp !== null && iceTemp <= 0.5;
 
@@ -387,7 +387,7 @@ export function MiningLensPanel({
   snapshot: TwinSnapshot;
   theme: MapTheme;
 }) {
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
   const archive = snapshot.archive;
 
   return (

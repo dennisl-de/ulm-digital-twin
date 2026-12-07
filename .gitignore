@@ -15,9 +15,11 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
-# Env & OS
+# Env, Vercel & OS
 .env
 .env.local
 .env*.local
+.vercel
+web/.vercel
 .DS_Store
 Thumbs.db

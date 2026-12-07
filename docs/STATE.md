@@ -1,16 +1,14 @@
 # State — Ulm & Neu-Ulm Digital Twin
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** M1 Shipped & Cleaned (v1 ready to push) → M2 Planned (v2 Roadmap in `docs/tasks/001–004`)
+- **Current Milestone:** M2 Shipped (Tasks 001–003 live & verified) → Vercel Publish + Task 004 (Mapillary Street View) next
 - **Last Updated:** 2026-12-07
 
-## Completed (M1 / v1)
-- `collector/` (*UlmMining*): Python 3.12 (`uv`), Pydantic v2, idempotent Zstd Parquet archive + `data/latest-summary.json`, `.github/workflows/harvest.yml` (15-min cron, 0 €).
-- `web/` (*Ulm & Neu-Ulm 3D Twin*): Next.js App Router + MapLibre GL 3D buildings, Dark Ops 3D ↔ Daylight switch, 4 lenses, Start→Ziel + GPS + Nominatim + SWU Bus Delay Radar.
-- v1 map clutter cleanup applied (removed SWU map boxes, default Münsterplatz pin & 550m circle; Neu-Ulm markers labeled `Parkhaus`).
+## Completed
+- **M1 / v1:** `collector/` (*UlmMining* Zstd Parquet + 15-min GitHub Actions cron) + `web/` (MapLibre GL 3D Twin, 4 lenses, SWU Bus Delay Radar, 13 Ulm live + 5 Neu-Ulm parking facilities).
+- **M2 / Task 001 (Animated A→B Street Routing):** `/api/route` via HeiGIT OpenRouteService (`api.heigit.org/openrouteservice`, `ORS_API_KEY`) with OSRM zero-key fallback, `DestinationPicker` (free Nominatim search, map click, Start↔Ziel swap, presets), Auto/Rad/Fuß + optional `via Parkhaus`, and fast **750 ms** ease-out animated glow-line draw on the 3D map.
+- **M2 / Task 002 (Ulm & Region Baustellen):** Streaming BEMaS DATEX II XML parser in `collector/src/ulm_mining/roadworks.py` generating compact `data/baustellen.geojson` (~22 KB, 26 active Ulm/region roadworks: 9 Vollsperrungen + 17 Einschränkungen), WebGL polylines + clickable inspector + live route-intersection warning (`findRoadworksNearRoute`).
+- **M2 / Task 003 (3D Terrain & Satellit 3D):** Free AWS Terrarium 3D elevation (`raster-dem`), 3-mode basemap switcher (`Dark 3D` | `Daylight` | `Satellit 3D` via Esri World Imagery + translucent 3D buildings), and collapsible `Layer` drawer on the map.
 
-## Queued Tasks for M2 (Ready for Smart-Delegation in Fresh Chat)
-1. `docs/tasks/001-animated-road-routing.md` — Real A→B street routing (OpenRouteService / OSRM) + 750 ms animated glow line.
-2. `docs/tasks/002-ulm-neu-ulm-baustellen.md` — BEMaS BW (Ulm) + Mobilithek/BayernInfo (Neu-Ulm) pre-filtered Baustellen layer + route warning.
-3. `docs/tasks/003-3d-terrain-and-aerial-mode.md` — Free AWS Terrarium 3D elevation + Satellit 3D mode + collapsible Layer Drawer.
-4. `docs/tasks/004-mapillary-street-view.md` — Free Mapillary street-level photo viewer synced with 3D map camera cone.
+## Next Queued Task
+- `docs/tasks/004-mapillary-street-view.md` — Register free Mapillary Client Token using the live Vercel URL and integrate synced street-level photo viewer + camera cone.

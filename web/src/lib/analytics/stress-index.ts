@@ -13,12 +13,33 @@ import type {
   OriginPoint,
   ParkingFacility,
   RankedParking,
+  RouteDestination,
   StressComponent,
   StressIndexResult,
   StressLevel,
   TransitSummary,
   WeatherSnapshot,
 } from '@/lib/types';
+
+function resolveDestinationTarget(destination: DestinationId | RouteDestination): {
+  lat: number;
+  lon: number;
+  shortName: string;
+  city: 'ulm' | 'neu-ulm';
+  preferredHubNumber: number;
+} {
+  if (typeof destination === 'string') {
+    return ULM_DESTINATIONS[destination];
+  }
+  const fallbackHub = destination.preferredHubNumber ?? (destination.city === 'neu-ulm' ? 1403 : 1005);
+  return {
+    lat: destination.lat,
+    lon: destination.lon,
+    shortName: destination.shortName,
+    city: destination.city ?? (destination.lon > 10.002 && destination.lat < 48.396 ? 'neu-ulm' : 'ulm'),
+    preferredHubNumber: fallbackHub,
+  };
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value));
@@ -320,10 +341,10 @@ function parkingBufferForStatus(status: ParkingFacility['status']): number {
 
 export function rankParkingForDestination(
   facilities: ParkingFacility[],
-  destinationId: DestinationId,
+  destination: DestinationId | RouteDestination,
   origin?: OriginPoint | null
 ): RankedParking[] {
-  const target = ULM_DESTINATIONS[destinationId];
+  const target = resolveDestinationTarget(destination);
   const directOriginToDestMeters = origin
     ? haversineMeters(origin.lat, origin.lon, target.lat, target.lon)
     : null;
@@ -449,7 +470,7 @@ export function rankParkingForDestination(
 }
 
 export function buildMobilityRecommendation(
-  destinationId: DestinationId,
+  destination: DestinationId | RouteDestination,
   stressIndex: StressIndexResult,
   rankedParking: RankedParking[],
   transit: TransitSummary,
@@ -457,7 +478,7 @@ export function buildMobilityRecommendation(
   origin?: OriginPoint | null,
   nearestStop?: NearestStopResult | null
 ): MobilityRecommendation {
-  const dest = ULM_DESTINATIONS[destinationId];
+  const dest = resolveDestinationTarget(destination);
   const topLive =
     rankedParking.find(
       (r) => r.facility.hasRealtime && r.facility.status !== 'full_or_closed'

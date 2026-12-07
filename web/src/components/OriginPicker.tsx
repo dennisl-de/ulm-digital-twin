@@ -35,7 +35,7 @@ export function OriginPicker({
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const dark = theme === 'dark';
+  const dark = theme !== 'daylight';
 
   useEffect(() => {
     if (!open) return;

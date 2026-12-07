@@ -454,7 +454,7 @@ export function buildGoogleMapsDirectionsUrl(
   destLat: number,
   destLon: number,
   origin?: { lat: number; lon: number } | null,
-  travelmode: 'driving' | 'transit' | 'walking' = 'driving'
+  travelmode: 'driving' | 'transit' | 'walking' | 'bicycling' = 'driving'
 ): string {
   const params = new URLSearchParams({
     api: '1',
