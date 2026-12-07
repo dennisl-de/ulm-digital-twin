@@ -1,0 +1,145 @@
+import { computeStressIndex } from '@/lib/analytics/stress-index';
+import { fetchParkingFeeds } from '@/lib/feeds/parking';
+import { fetchSwuTransitFeed } from '@/lib/feeds/swu';
+import {
+  fetchAirQuality,
+  fetchAutobahnIncidents,
+  fetchDatenhubSensors,
+  fetchFloodGauges,
+  readArchiveSummary,
+} from '@/lib/feeds/twin-sensors';
+import { fetchWeatherFeed } from '@/lib/feeds/weather';
+import type { ParkingFacility, TwinSnapshot } from '@/lib/types';
+
+const CACHE_TTL_MS = 45_000;
+
+interface TwinCacheState {
+  snapshot: TwinSnapshot | null;
+  fetchedAtMs: number;
+  previousVacantById: Record<string, number>;
+}
+
+const globalForTwin = globalThis as unknown as {
+  __ulmTwinCache?: TwinCacheState;
+};
+
+function getCacheState(): TwinCacheState {
+  if (!globalForTwin.__ulmTwinCache) {
+    globalForTwin.__ulmTwinCache = {
+      snapshot: null,
+      fetchedAtMs: 0,
+      previousVacantById: {},
+    };
+  }
+  return globalForTwin.__ulmTwinCache;
+}
+
+export async function getLiveTwinSnapshot(options?: {
+  forceRefresh?: boolean;
+}): Promise<TwinSnapshot> {
+  const state = getCacheState();
+  const now = new Date();
+  const nowMs = now.getTime();
+
+  if (
+    !options?.forceRefresh &&
+    state.snapshot &&
+    nowMs - state.fetchedAtMs < CACHE_TTL_MS
+  ) {
+    return state.snapshot;
+  }
+
+  const [
+    parkingRes,
+    transitRes,
+    weatherRes,
+    floodRes,
+    datenhubRes,
+    airRes,
+    autobahnRes,
+    archive,
+  ] = await Promise.all([
+    fetchParkingFeeds(now),
+    fetchSwuTransitFeed(),
+    fetchWeatherFeed(now),
+    fetchFloodGauges(),
+    fetchDatenhubSensors(now),
+    fetchAirQuality(),
+    fetchAutobahnIncidents(),
+    readArchiveSummary(),
+  ]);
+
+  const enrichedParking: ParkingFacility[] = parkingRes.facilities.map((f) => {
+    const prev = state.previousVacantById[f.id];
+    const deltaSpaces =
+      f.hasRealtime && typeof f.vacant === 'number' && typeof prev === 'number'
+        ? f.vacant - prev
+        : null;
+    return { ...f, deltaSpaces };
+  });
+
+  const nextVacantMap: Record<string, number> = {};
+  for (const f of enrichedParking) {
+    if (f.hasRealtime && typeof f.vacant === 'number') {
+      nextVacantMap[f.id] = f.vacant;
+    }
+  }
+
+  const stressIndex = computeStressIndex(
+    enrichedParking,
+    transitRes.summary,
+    weatherRes.weather
+  );
+
+  const realtimeFacilities = enrichedParking.filter((f) => f.hasRealtime);
+  const staticFacilities = enrichedParking.filter((f) => !f.hasRealtime);
+  const innerCity = realtimeFacilities.filter((f) => f.source === 'parken-in-ulm');
+  const innerPool = innerCity.length > 0 ? innerCity : realtimeFacilities;
+  const innerCap = innerPool.reduce((s, f) => s + f.total, 0);
+  const innerOcc = innerPool.reduce((s, f) => s + (f.occupied ?? 0), 0);
+
+  const totalVacant = realtimeFacilities.reduce((s, f) => s + (f.vacant ?? 0), 0);
+  const totalCapacity = realtimeFacilities.reduce((s, f) => s + f.total, 0);
+  const fullOrClosedCount = realtimeFacilities.filter(
+    (f) => f.status === 'full_or_closed'
+  ).length;
+  const staleCount = realtimeFacilities.filter((f) => f.isStale).length;
+
+  const snapshot: TwinSnapshot = {
+    generatedAtIso: now.toISOString(),
+    parking: enrichedParking,
+    parkingTotals: {
+      activeGarages: realtimeFacilities.length - fullOrClosedCount,
+      realtimeGarages: realtimeFacilities.length,
+      staticGarages: staticFacilities.length,
+      totalGarages: enrichedParking.length,
+      totalVacant,
+      totalCapacity,
+      innerCityOccupancyPct: innerCap > 0 ? Math.round((innerOcc / innerCap) * 100) : 0,
+      fullOrClosedCount,
+      staleCount,
+    },
+    transit: transitRes.summary,
+    autobahn: autobahnRes.incidents,
+    floodGauges: floodRes.gauges,
+    datenhub: datenhubRes.sensors,
+    airQuality: airRes.airQuality,
+    weather: weatherRes.weather,
+    stressIndex,
+    feeds: [
+      ...parkingRes.feeds,
+      transitRes.feed,
+      floodRes.feed,
+      datenhubRes.feed,
+      airRes.feed,
+      autobahnRes.feed,
+      weatherRes.feed,
+    ],
+    archive,
+  };
+
+  state.snapshot = snapshot;
+  state.fetchedAtMs = nowMs;
+  state.previousVacantById = nextVacantMap;
+  return snapshot;
+}

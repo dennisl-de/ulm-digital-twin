@@ -1,0 +1,23 @@
+# Node / Next.js
+node_modules/
+web/node_modules/
+web/.next/
+web/out/
+web/coverage/
+web/*.tsbuildinfo
+web/next-env.d.ts
+
+# Python / uv
+.venv/
+collector/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Env & OS
+.env
+.env.local
+.env*.local
+.DS_Store
+Thumbs.db

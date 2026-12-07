@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  --font-mono: "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  backdrop-filter: blur(6px);
+}
+
+.twin-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.twin-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.twin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 999px;
+}
+
+.twin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}

@@ -1,0 +1,68 @@
+"""CLI entry point for UlmMining (`ulm-mining harvest` & `ulm-mining stats`)."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+from ulm_mining.fetchers import harvest_live_bundle
+from ulm_mining.storage import build_archive_summary, write_harvest_bundle
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="ulm-mining",
+        description="0-EUR Open-Data Harvester for Ulm & Neu-Ulm (Zstd Parquet + JSON summary)",
+    )
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_harvest = sub.add_parser("harvest", help="Fetch all live feeds and append to Parquet archive")
+    p_harvest.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path("../data"),
+        help="Target archive directory (default: ../data)",
+    )
+
+    p_stats = sub.add_parser("stats", help="Print archive summary stats from existing Parquet files")
+    p_stats.add_argument(
+        "--data-dir",
+        type=Path,
+        default=Path("../data"),
+        help="Archive directory (default: ../data)",
+    )
+
+    args = parser.parse_args(argv)
+
+    if args.command == "harvest":
+        bundle = asyncio.run(harvest_live_bundle())
+        summary = write_harvest_bundle(bundle, args.data_dir)
+        stats = summary["archiveStats"]
+        print(
+            f"[OK] Harvest {bundle.snapshot_ts_utc.isoformat()} | "
+            f"parking={len(bundle.parking)} transit_hubs={len(bundle.transit)} | "
+            f"feeds={bundle.feed_status}"
+        )
+        print(
+            f"[ARCHIVE] snapshots={stats['totalSnapshots']} | "
+            f"parquet_bytes={stats['totalParquetBytes']} ({stats['totalParquetBytes'] / 1024:.1f} KB)"
+        )
+        # Fail only if EVERY single feed errored
+        if all(v == "error" for v in bundle.feed_status.values()):
+            print("[ERROR] All feeds failed during harvest.", file=sys.stderr)
+            return 1
+        return 0
+
+    if args.command == "stats":
+        summary = build_archive_summary(args.data_dir)
+        print(json.dumps(summary["archiveStats"], indent=2))
+        return 0
+
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://app.kilo.ai/config.json",
+  "permission": {
+    "external_directory": "deny",
+    "bash": {
+      "*": "allow",
+      "sudo *": "deny",
+      "rm -rf /*": "deny",
+      "rm -rf ~*": "deny",
+      "del /s /q C:*": "deny",
+      "Remove-Item * C:\\*": "deny",
+      "format *": "deny",
+      "diskpart*": "deny",
+      "shutdown*": "deny"
+    }
+  }
+}
