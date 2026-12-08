@@ -1686,7 +1686,7 @@ export function TwinMap3D({
 
       {/* Bottom Floating Civic Summary Cards (Weather + AQI & Parking Total — matching friendly map UI) */}
       {!hasBottomPopup && (
-        <div className="pointer-events-none absolute right-4 bottom-7 left-4 z-10 hidden items-stretch justify-between gap-3 md:flex">
+        <div className="pointer-events-none absolute right-4 bottom-7 left-4 z-10 hidden items-stretch justify-between gap-3 lg:flex">
           {/* Weather + AQI Card */}
           <div
             className={`pointer-events-auto flex items-center rounded-2xl border px-4 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.11)] backdrop-blur-md ${
@@ -1861,7 +1861,7 @@ export function TwinMap3D({
         !inspectedGauge &&
         !inspectedAir && (
           <div
-            className={`absolute bottom-8 left-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-2 rounded-2xl border px-3.5 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] backdrop-blur-md ${
+            className={`absolute bottom-24 left-4 z-10 flex max-w-[calc(100%-32px)] flex-wrap items-center gap-2 rounded-2xl border px-3.5 py-2.5 shadow-[0_8px_28px_rgba(15,23,42,0.14)] backdrop-blur-md lg:bottom-8 ${
               dark
                 ? 'border-slate-700/90 bg-slate-950/95 text-slate-100'
                 : 'border-[#e5eaeb] bg-white/98 text-[#142024]'

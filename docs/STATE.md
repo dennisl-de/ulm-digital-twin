@@ -2,7 +2,7 @@
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
 - **Current Milestone:** M2 Complete (Tasks 001–004 live on `https://ulm-digital-twin.vercel.app`)
-- **Last Updated:** 2026-12-07
+- **Last Updated:** 2026-12-08
 
 ## Completed
 - **M1 / v1:** `collector/` (*UlmMining* Zstd Parquet + 15-min GitHub Actions cron) + `web/` (MapLibre GL 3D Twin, 4 lenses, SWU Bus Delay Radar, 13 Ulm live + 5 Neu-Ulm parking facilities).
@@ -10,6 +10,8 @@
 - **M2 / Task 002 (Ulm & Region Baustellen):** Streaming BEMaS DATEX II XML parser in `collector/src/ulm_mining/roadworks.py` generating compact `data/baustellen.geojson` (~22 KB, 26 active Ulm/region roadworks: 9 Vollsperrungen + 17 Einschränkungen), WebGL polylines + clickable inspector + live route-intersection warning (`findRoadworksNearRoute`).
 - **M2 / Task 003 (3D Terrain & Satellit 3D):** Free AWS Terrarium 3D elevation (`raster-dem`), 3-mode basemap switcher (`Dark 3D` | `Daylight` | `Satellit 3D` via Esri World Imagery + translucent 3D buildings), and collapsible `Layer` drawer on the map.
 - **M2 / Task 004 (Mapillary Street View):** Free Mapillary coverage vector tiles (`mly1_public`), `/api/mapillary/nearest` nearest-image lookup, lazy-loaded `MapillaryViewer` (`mapillary-js` via `next/dynamic`), and live 60fps directional camera cone synced on `TwinMap3D`.
+- **M2 / Polish (GoatCounter Analytics & Mobile 3D-First UX):** Lightweight cookieless GoatCounter integration (`NEXT_PUBLIC_GOATCOUNTER_CODE`), mobile starts directly on the 3D map with a compact bottom Live-Data Teaser Dock and animated slide-up Bottom-Sheet cockpit.
 
 ## Next
+- Set `NEXT_PUBLIC_GOATCOUNTER_CODE` in Vercel after creating the free GoatCounter site.
 - Monitor 15-min GitHub Actions `UlmMining` Parquet growth & optional custom domain / BayernInfo Neu-Ulm roadworks URL (`MOBILITHEK_BAUSTELLEN_URL`).

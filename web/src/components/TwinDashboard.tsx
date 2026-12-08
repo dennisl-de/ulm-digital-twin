@@ -5,6 +5,7 @@ import {
   buildMobilityRecommendation,
   rankParkingForDestination,
 } from '@/lib/analytics/stress-index';
+import { trackGoatCounterEvent } from '@/lib/analytics/goatcounter';
 import { buildGoogleMapsDirectionsUrl } from '@/lib/data/ulm-catalog';
 import { findRoadworksNearRoute } from '@/lib/routing/route-service';
 import type {
@@ -39,6 +40,7 @@ import {
   Bus,
   Car,
   ChevronRight,
+  ChevronUp,
   Compass,
   Construction,
   ExternalLink,
@@ -57,6 +59,7 @@ import {
   Sun,
   TrainFront,
   Waves,
+  X,
 } from 'lucide-react';
 
 type MobilitySubTab = 'pulse' | 'parking' | 'swu' | 'roads';
@@ -209,7 +212,11 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const [routeLoading, setRouteLoading] = useState(false);
   const [routeError, setRouteError] = useState<string | null>(null);
 
-  const [mobileView, setMobileView] = useState<'panel' | 'map'>('panel');
+  const [mobileView, setMobileView] = useState<'panel' | 'map'>('map');
+  const openMobilePanel = useCallback((source: string) => {
+    setMobileView('panel');
+    trackGoatCounterEvent(`mobile-cockpit-${source}`, 'Mobile Cockpit geöffnet');
+  }, []);
   const [selectedGarageId, setSelectedGarageId] = useState<string | null>(null);
   const [selectedHubNumber, setSelectedHubNumber] = useState<number>(1005);
   const [zoneFilter, setZoneFilter] = useState<ParkingZone | 'all'>('all');
@@ -664,7 +671,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               />
             </div>
 
-            {/* Mobile Panel / Map Switcher */}
+            {/* Mobile 3D / Daten Switcher (3D-first) */}
             <div
               className={`flex rounded-xl border p-0.5 lg:hidden ${
                 dark
@@ -672,20 +679,6 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
                   : 'border-[#dfe5e7] bg-[#f2f5f6]'
               }`}
             >
-              <button
-                type="button"
-                onClick={() => setMobileView('panel')}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                  mobileView === 'panel'
-                    ? 'bg-[#0f6258] text-white'
-                    : dark
-                      ? 'text-slate-400'
-                      : 'text-[#55646b]'
-                }`}
-              >
-                <Gauge className="h-3.5 w-3.5" />
-                Daten
-              </button>
               <button
                 type="button"
                 onClick={() => setMobileView('map')}
@@ -699,6 +692,20 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               >
                 <MapIcon className="h-3.5 w-3.5" />
                 3D
+              </button>
+              <button
+                type="button"
+                onClick={() => openMobilePanel('header')}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                  mobileView === 'panel'
+                    ? 'bg-[#0f6258] text-white'
+                    : dark
+                      ? 'text-slate-400'
+                      : 'text-[#55646b]'
+                }`}
+              >
+                <Gauge className="h-3.5 w-3.5" />
+                Daten
               </button>
             </div>
           </div>
@@ -924,9 +931,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           </div>
         </div>
 
-        {/* Mobile Domain Nav + Start/Ziel Strip */}
+        {/* Mobile Slim Domain Nav Strip (maximizes 3D Map viewport) */}
         <div
-          className={`space-y-2 border-t px-3 py-2 lg:hidden ${
+          className={`border-t px-3 py-1.5 lg:hidden ${
             dark ? 'border-slate-800 bg-slate-950' : 'border-[#edf1f2] bg-[#fafcfc]'
           }`}
         >
@@ -954,29 +961,6 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               );
             })}
           </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            <OriginPicker
-              origin={origin}
-              theme={theme}
-              isPickingOnMap={pickMode === 'origin'}
-              onSelectOrigin={setOrigin}
-              onToggleMapPick={() => {
-                setPickMode((m) => (m === 'origin' ? null : 'origin'));
-                setMobileView('map');
-              }}
-            />
-            <DestinationPicker
-              destination={destination}
-              theme={theme}
-              isPickingOnMap={pickMode === 'destination'}
-              onSelectDestination={handleSelectDestination}
-              onToggleMapPick={() => {
-                setPickMode((m) => (m === 'destination' ? null : 'destination'));
-                setMobileView('map');
-              }}
-            />
-          </div>
         </div>
 
         {refreshError && (
@@ -987,18 +971,84 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
         )}
       </header>
 
-      {/* Main Split Workspace */}
+      {/* Main Split Workspace (Desktop split, Mobile 3D-first + Bottom-Sheet Cockpit) */}
       <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        {/* Left Sidebar */}
+        {/* Mobile Bottom-Sheet Backdrop */}
+        {mobileView === 'panel' && (
+          <button
+            type="button"
+            aria-label="Cockpit schließen und zurück zur 3D-Karte"
+            onClick={() => setMobileView('map')}
+            className="fixed inset-0 z-30 bg-slate-950/45 backdrop-blur-[2px] transition-opacity lg:hidden"
+          />
+        )}
+
+        {/* Left Sidebar (Desktop) / Animated Bottom-Sheet (Mobile) */}
         <aside
           className={`${
-            mobileView === 'panel' ? 'flex' : 'hidden'
-          } h-full w-full shrink-0 flex-col border-r lg:flex lg:w-[375px] xl:w-[395px] ${
+            mobileView === 'panel'
+              ? 'translate-y-0 pointer-events-auto'
+              : 'translate-y-full pointer-events-none lg:pointer-events-auto'
+          } fixed inset-x-0 bottom-0 z-40 flex h-[84dvh] max-h-[84dvh] w-full shrink-0 flex-col rounded-t-3xl border-t shadow-[0_-16px_48px_rgba(15,23,42,0.28)] transition-transform duration-300 ease-out lg:static lg:z-auto lg:h-full lg:max-h-none lg:w-[375px] lg:translate-y-0 lg:rounded-none lg:border-t-0 lg:border-r lg:shadow-none xl:w-[395px] ${
             dark
               ? 'border-slate-800/90 bg-slate-950'
               : 'border-[#e5eaeb] bg-[#f5f7f7]'
           }`}
         >
+          {/* Mobile Bottom-Sheet Handle + Header */}
+          <div
+            className={`shrink-0 rounded-t-3xl border-b px-3.5 pt-2 pb-2.5 lg:hidden ${
+              dark
+                ? 'border-slate-800 bg-slate-950'
+                : 'border-[#e5eaeb] bg-white'
+            }`}
+          >
+            <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-400/40" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="h-2 w-2 rounded-full bg-[#1fa95c]" />
+                <span className="text-xs font-bold tracking-tight">
+                  Live-Cockpit · {currentDomainMeta.label}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileView('map')}
+                className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
+                  dark
+                    ? 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                    : 'border-[#dfe5e7] bg-[#f5f7f7] text-[#324148] hover:bg-[#eaf0f1]'
+                }`}
+              >
+                <X className="h-3.5 w-3.5" />
+                3D-Karte
+              </button>
+            </div>
+            {/* Mobile Start/Ziel Strip inside Bottom-Sheet */}
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <OriginPicker
+                origin={origin}
+                theme={theme}
+                isPickingOnMap={pickMode === 'origin'}
+                onSelectOrigin={setOrigin}
+                onToggleMapPick={() => {
+                  setPickMode((m) => (m === 'origin' ? null : 'origin'));
+                  setMobileView('map');
+                }}
+              />
+              <DestinationPicker
+                destination={destination}
+                theme={theme}
+                isPickingOnMap={pickMode === 'destination'}
+                onSelectDestination={handleSelectDestination}
+                onToggleMapPick={() => {
+                  setPickMode((m) => (m === 'destination' ? null : 'destination'));
+                  setMobileView('map');
+                }}
+              />
+            </div>
+          </div>
+
           {/* Mobile-Only Mobility Sub-Tabs */}
           {lens === 'mobility' && (
             <div
@@ -2012,12 +2062,8 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           </footer>
         </aside>
 
-        {/* Right 3D MapLibre Canvas */}
-        <section
-          className={`${
-            mobileView === 'map' ? 'block' : 'hidden'
-          } relative h-full min-w-0 flex-1 lg:block`}
-        >
+        {/* Right 3D MapLibre Canvas (always mounted so Bottom-Sheet opens with zero WebGL reload) */}
+        <section className="relative block h-full min-w-0 flex-1">
           <TwinMap3D
             snapshot={snapshot}
             lens={lens}
@@ -2042,14 +2088,141 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             onCancelPickMode={() => setPickMode(null)}
             onOpenClimate={() => {
               setLens('climate');
-              setMobileView('panel');
+              openMobilePanel('map-hud');
             }}
             onOpenParking={() => {
               setLens('mobility');
               setMobilitySubTab('parking');
-              setMobileView('panel');
+              openMobilePanel('map-hud');
             }}
           />
+
+          {/* Mobile Compact Live-Data Teaser Dock (bottom edge over 3D Map) */}
+          {mobileView === 'map' && !pickMode && (
+            <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center lg:hidden">
+              <button
+                type="button"
+                onClick={() => openMobilePanel('dock')}
+                className={`pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left shadow-[0_12px_36px_rgba(15,23,42,0.22)] backdrop-blur-md transition active:scale-[0.985] ${
+                  dark
+                    ? 'border-slate-700/90 bg-slate-950/90 text-slate-100'
+                    : 'border-[#dce4e6] bg-white/95 text-[#142024]'
+                }`}
+              >
+                {/* Compact Live Glance */}
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative flex h-2.5 w-2.5 shrink-0">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                    <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#1fa95c]" />
+                  </span>
+
+                  {lens === 'mobility' && (
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
+                      <span className="inline-flex items-center gap-1 font-bold tabular-nums">
+                        <span
+                          className={
+                            snapshot.stressIndex.score >= 70
+                              ? 'text-rose-500'
+                              : snapshot.stressIndex.score >= 45
+                                ? 'text-amber-500'
+                                : 'text-[#148a5b]'
+                          }
+                        >
+                          Stress {snapshot.stressIndex.score}
+                        </span>
+                      </span>
+                      <span
+                        className={dark ? 'text-slate-600' : 'text-slate-300'}
+                      >
+                        ·
+                      </span>
+                      <span className="truncate font-semibold tabular-nums">
+                        {snapshot.parkingTotals.totalVacant.toLocaleString(
+                          'de-DE'
+                        )}{' '}
+                        Plätze frei
+                      </span>
+                      {totalRoadworkCount > 0 && (
+                        <>
+                          <span
+                            className={`hidden sm:inline ${dark ? 'text-slate-600' : 'text-slate-300'}`}
+                          >
+                            ·
+                          </span>
+                          <span
+                            className={`hidden text-[11px] font-medium sm:inline ${dark ? 'text-slate-400' : 'text-[#64737b]'}`}
+                          >
+                            {totalRoadworkCount} Baustellen
+                          </span>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {lens === 'water' && (
+                    <div className="flex min-w-0 items-center gap-2 text-xs">
+                      <span className="font-bold">
+                        {snapshot.floodGauges.length} Pegel
+                      </span>
+                      <span
+                        className={dark ? 'text-slate-600' : 'text-slate-300'}
+                      >
+                        ·
+                      </span>
+                      <span className="truncate font-medium">
+                        {snapshot.datenhub.waterTempC !== null
+                          ? `Donau ${snapshot.datenhub.waterTempC.toFixed(1)} °C`
+                          : (snapshot.floodGauges[0]?.stateClassName ??
+                            'Donau Live')}
+                      </span>
+                    </div>
+                  )}
+
+                  {lens === 'climate' && (
+                    <div className="flex min-w-0 items-center gap-2 text-xs">
+                      <span className="font-bold tabular-nums">
+                        {snapshot.weather
+                          ? `${Math.round(snapshot.weather.temperatureC)} °C`
+                          : 'Klima'}
+                      </span>
+                      <span
+                        className={dark ? 'text-slate-600' : 'text-slate-300'}
+                      >
+                        ·
+                      </span>
+                      <span className="truncate font-medium">
+                        Luft: {snapshot.airQuality.aqiLabelDe}
+                      </span>
+                    </div>
+                  )}
+
+                  {lens === 'mining' && (
+                    <div className="flex min-w-0 items-center gap-2 text-xs">
+                      <span className="font-bold tabular-nums">
+                        UlmMining
+                      </span>
+                      <span
+                        className={dark ? 'text-slate-600' : 'text-slate-300'}
+                      >
+                        ·
+                      </span>
+                      <span className="truncate font-medium tabular-nums">
+                        {snapshot.archive
+                          ? `${snapshot.archive.archiveStats.totalSnapshots.toLocaleString('de-DE')} Snapshots`
+                          : `${liveFeedCount}/${eligibleFeeds} Feeds live`}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {/* Inviting CTA Pill */}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0f6258] px-3 py-1.5 text-xs font-bold text-white shadow-sm ring-2 ring-teal-500/20">
+                  <span>Daten</span>
+                  <ChevronUp className="h-3.5 w-3.5 animate-bounce" />
+                </span>
+              </button>
+            </div>
+          )}
         </section>
       </main>
     </div>

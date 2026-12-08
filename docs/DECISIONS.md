@@ -23,3 +23,10 @@
 - **Context:** Considered pulling traffic/speed-trap alerts from Telegram/WhatsApp channels.
 - **Decision:** Rejected due to WhatsApp ToS, GDPR/copyright risk, StVO § 23 Abs. 1c credibility damage for a public portfolio, and noisy unstructured text. Instead use official Autobahn A7/A8 API + **SWU Bus Delay Radar** (systematic bus delays across Ulm & Neu-Ulm hubs as a legal CC-0 urban congestion proxy).
 - **Consequence:** 100 % legally clean, structured, and verifiable.
+
+## ADR-005: Lightweight Cookieless Traffic Analytics via GoatCounter (0 €, Permanent Retention)
+- **Date:** 2026-12-08
+- **Context:** Needed permanent historical traffic tracking at 0 €/month without cookie banners or bloat. Vercel Web Analytics Hobby only retains 30 days and Vercel serverless functions have no persistent local disk.
+- **Decision:** Integrate GoatCounter (`NEXT_PUBLIC_GOATCOUNTER_CODE`, ~3.5 KB async `count.js`) via `GoatCounterAnalytics` + pure validation helper in `web/src/lib/analytics/goatcounter.ts`.
+- **Consequence:** 0 €/month up to 100k pageviews/month, GDPR/cookieless (no consent banner), permanent history + CSV/JSON export & API, zero requests when env var is unset.
+

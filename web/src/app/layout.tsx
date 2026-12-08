@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './globals.css';
+import { GoatCounterAnalytics } from '@/components/GoatCounterAnalytics';
 
 export const metadata: Metadata = {
   title: 'Ulm & Neu-Ulm Digital Twin — 3D Open-Data & UlmMining',
@@ -17,6 +18,7 @@ export default function RootLayout({
     <html lang="de">
       <body className="min-h-screen overflow-hidden font-sans antialiased">
         {children}
+        <GoatCounterAnalytics />
       </body>
     </html>
   );
