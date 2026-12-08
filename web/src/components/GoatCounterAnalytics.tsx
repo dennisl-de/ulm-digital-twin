@@ -9,11 +9,14 @@ import {
 } from '@/lib/analytics/goatcounter';
 
 const GOATCOUNTER_SCRIPT_SRC = 'https://gc.zgo.at/count.js';
+const DEFAULT_GOATCOUNTER_CODE = 'ulm-twin';
 
 export function GoatCounterAnalytics() {
   const pathname = usePathname();
   const isFirstMount = useRef(true);
-  const code = parseGoatCounterCode(process.env.NEXT_PUBLIC_GOATCOUNTER_CODE);
+  const code = parseGoatCounterCode(
+    process.env.NEXT_PUBLIC_GOATCOUNTER_CODE || DEFAULT_GOATCOUNTER_CODE
+  );
 
   useEffect(() => {
     if (!code) return;
