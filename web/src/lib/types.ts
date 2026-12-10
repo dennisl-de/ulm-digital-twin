@@ -329,6 +329,7 @@ export interface FeedHealth {
     | 'datenhub-ulm'
     | 'air-quality'
     | 'autobahn'
+    | 'nina'
     | 'baustellen';
   label: string;
   license: string;
@@ -397,10 +398,35 @@ export interface ArchiveSummary {
   }[];
 }
 
+export interface NinaAlert {
+  id: string;
+  severity: 'Extreme' | 'Severe' | 'Moderate' | 'Minor' | 'Unknown';
+  headline: string;
+  area: string;
+  sentAt: string;
+  sourceUrl: string;
+}
+
 export interface QuickDecisionAlert {
   id: string;
   kind: 'nina' | 'road' | 'event';
   title: string;
+}
+
+export interface SwuParkAndRideSite {
+  id: string;
+  name: string;
+  line: string;
+  lat: number;
+  lon: number;
+  capacity: number;
+  stopNumber: number;
+  sourceUrl: string;
+}
+
+export interface SwuNetwork2027 {
+  validThrough: string;
+  lines: string[];
 }
 
 export interface TwinSnapshot {
@@ -418,9 +444,13 @@ export interface TwinSnapshot {
     staleCount: number;
   };
   transit: TransitSummary;
+  swuNetwork2027?: SwuNetwork2027;
+  swuParkAndRide?: SwuParkAndRideSite[];
+  swuParkAndRideDepartures?: TransitHub[];
   autobahn: AutobahnIncident[];
   roadworks: RoadworkFeature[];
   /** Active NINA warnings and major events, when their feeds are connected. */
+  ninaAlerts?: NinaAlert[];
   quickAlerts?: Array<QuickDecisionAlert & { kind: 'nina' | 'event' }>;
   floodGauges: FloodGauge[];
   datenhub: DatenhubSensors;

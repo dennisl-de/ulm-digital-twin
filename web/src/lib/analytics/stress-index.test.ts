@@ -327,6 +327,22 @@ describe('buildQuickDecision', () => {
       .toBe('Keine bestätigten freien Plätze oder SWU-Abfahrten');
   });
 
+  it('recommends a verified static site only with its matching SWU line', () => {
+    const swuParkAndRide = [{
+      id: 'pr', name: 'P+R Beispiel', line: '2',
+      lat: parkAndRide.lat, lon: parkAndRide.lon, capacity: 100,
+      stopNumber: transit.hubs[0].stopNumber, sourceUrl: 'https://example.test/park-and-ride',
+    }];
+    expect(decide([garage], transit, {
+      swuParkAndRide,
+      swuParkAndRideDepartures: transit.hubs,
+    }).recommendation).toBe('P+R Beispiel (Belegung unbekannt) · Linie 2 ab Beispielhaltestelle');
+    expect(decide([garage], transit, {
+      swuParkAndRide: [{ ...swuParkAndRide[0], line: '1' }],
+      swuParkAndRideDepartures: transit.hubs,
+    }).recommendation).toBe('Hoher Parkdruck in Ulm · SWU prüfen');
+  });
+
   it('sorts NINA, active major road disruptions and events, keeping only three', () => {
     const closure: RoadworkFeature = {
       id: 'active', source: 'test', road: 'B10', title: 'Vollsperrung', description: '',

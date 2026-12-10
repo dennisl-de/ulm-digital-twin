@@ -585,7 +585,8 @@ export function buildMobilityRecommendation(
 
 type QuickDecisionSnapshot = Pick<
   TwinSnapshot,
-  'generatedAtIso' | 'stressIndex' | 'transit' | 'roadworks' | 'autobahn' | 'quickAlerts'
+  'generatedAtIso' | 'stressIndex' | 'transit' | 'roadworks' | 'autobahn' |
+  'quickAlerts' | 'swuParkAndRide' | 'swuParkAndRideDepartures'
 >;
 
 const alertPriority: Record<QuickDecisionAlert['kind'], number> = {
@@ -654,6 +655,19 @@ export function buildQuickDecision(
         recommendation: `${facility.name} (${capacity}) · Linie ${departure.routeName} ab ${hub.name}`,
         alerts,
       };
+    }
+
+    for (const site of snapshot.swuParkAndRide ?? []) {
+      const hub = snapshot.swuParkAndRideDepartures?.find((item) =>
+        item.stopNumber === site.stopNumber
+      );
+      const departure = hub?.departures.find((item) => item.routeName === site.line);
+      if (hub && departure) {
+        return {
+          recommendation: `${site.name} (Belegung unbekannt) · Linie ${site.line} ab ${hub.name}`,
+          alerts,
+        };
+      }
     }
 
     if (transitHubs.length > 0) {

@@ -1,7 +1,12 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { z } from 'zod';
 import {
   estimateWalkMinutes,
   haversineMeters,
+  getBerlinDate,
+  SWU_NETWORK_2027_START,
+  SWU_PARK_AND_RIDE_2027,
   SWU_KEY_HUBS,
   type StaticTransitHub,
 } from '@/lib/data/ulm-catalog';
@@ -9,6 +14,8 @@ import type {
   BusTrafficState,
   FeedHealth,
   NearestStopResult,
+  SwuNetwork2027,
+  SwuParkAndRideSite,
   TransitDeparture,
   TransitHub,
   TransitSummary,
@@ -355,4 +362,74 @@ export async function fetchSwuTransitFeed(): Promise<TransitFeedResult> {
           : `${hubs.length}/9 Knoten (6 Ulm + 3 NU) · Bus Ø +${summary.busAvgDelaySec ?? 0} s`,
     },
   };
+}
+
+
+const SwuNetworkSchema = z.object({
+  validThrough: z.string().date(),
+  lines: z.array(z.string().regex(/^(?:[1-9]|1[0-8]|N[1-9])$/)).min(1).max(27),
+});
+
+export async function readSwuNetwork2027(now: Date): Promise<SwuNetwork2027 | undefined> {
+  const base = process.env.ULMMINING_DATA_BASE_URL?.trim();
+  const candidates = [
+    ...(base ? [async () => {
+      const response = await fetch(`${base.replace(/\/+$/, '')}/swu_2027.json`, {
+        next: { revalidate: 3600 },
+        signal: AbortSignal.timeout(6000),
+      });
+      if (!response.ok) throw new Error(`SWU schedule HTTP ${response.status}`);
+      return response.json();
+    }] : []),
+    async () => JSON.parse(await readFile(path.resolve(process.cwd(), '../data/swu_2027.json'), 'utf8')),
+  ];
+  for (const load of candidates) {
+    try {
+      const network = SwuNetworkSchema.parse(await load());
+      if (network.validThrough >= SWU_NETWORK_2027_START &&
+          network.validThrough >= getBerlinDate(now)) return network;
+    } catch {
+      // The live SWU feed still works when the separate schedule is unavailable.
+    }
+  }
+  return undefined;
+}
+
+const ParkAndRideDataSchema = z.record(z.object({
+  lat: z.number().min(48.28).max(48.50),
+  lon: z.number().min(9.80).max(10.18),
+  capacity: z.number().int().positive(),
+  stopNumber: z.number().int().positive(),
+  sourceUrl: z.string().url().startsWith('https://'),
+}));
+
+export function readSwuParkAndRideSites(
+  raw: string | undefined = process.env.SWU_PARK_AND_RIDE_2027_JSON
+): SwuParkAndRideSite[] {
+  try {
+    const data = ParkAndRideDataSchema.parse(JSON.parse(raw ?? '{}'));
+    return SWU_PARK_AND_RIDE_2027.flatMap((site) => {
+      const details = data[site.id];
+      return details ? [{ ...details, ...site }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchParkAndRideDepartures(sites: SwuParkAndRideSite[]): Promise<TransitHub[]> {
+  if (sites.length === 0) return [];
+  try {
+    const stops = await getAllSwuStops();
+    const hubs = sites.flatMap((site) => {
+      const stop = stops.find((item) => item.stopNumber === site.stopNumber);
+      if (!stop || haversineMeters(stop.lat, stop.lon, site.lat, site.lon) > 600) return [];
+      return [{ ...stop, city: 'ulm' as const }];
+    });
+    const uniqueHubs = [...new Map(hubs.map((hub) => [hub.stopNumber, hub])).values()];
+    const settled = await Promise.allSettled(uniqueHubs.map(fetchSingleHub));
+    return settled.flatMap((item) => item.status === 'fulfilled' ? [item.value] : []);
+  } catch {
+    return [];
+  }
 }

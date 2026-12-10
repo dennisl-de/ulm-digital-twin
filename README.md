@@ -33,6 +33,14 @@ npm run dev
 - `NEXT_PUBLIC_MAPILLARY_TOKEN` — kostenloses Mapillary Developer Client Token für Straßenansicht (Street View) + Coverage-Layer
 - `ULMMINING_DATA_BASE_URL` — z. B. `https://raw.githubusercontent.com/dennisl-de/ulm-digital-twin/main/data` für Vercel-Deployments
 
+### SWU-Netz 2027 und P+R
+
+Für den Fahrplanimport die offizielle SWU-ZIP-Download-URL als `SWU_GTFS_URL` im Prozess setzen
+und in `collector/` den Befehl `uv run ulm-mining swu-network --data-dir ../data` ausführen.
+Die Ausgabe `data/swu_2027.json` kann die Web-App lokal oder aus `ULMMINING_DATA_BASE_URL` lesen.
+Für bestätigte P+R-Standorte nimmt die Web-App Kapazität, Koordinaten, SWU-Haltestellennummer
+und Quellenlink über `SWU_PARK_AND_RIDE_2027_JSON` entgegen (siehe `web/.env.example`).
+
 ## Datenquellen & Lizenzen (0 €)
 - **Parken in Ulm:** `parken-in-ulm.de` (`dl-de/by-2-0`) · **MobiData BW:** ParkAPI v3 & BEMaS Baustellen (DATEX II)
 - **SWU Ulm/Neu-Ulm:** `api.swu.de` (`CC-0`)

@@ -1,4 +1,5 @@
 import { ChevronUp } from 'lucide-react';
+import { FREE_SATURDAY_2027_LABEL, isFreeSaturday2027 } from '@/lib/data/ulm-catalog';
 import { buildQuickDecision } from '@/lib/analytics/stress-index';
 import type { QuickDecisionAlert, RankedParking, StressLevel, TwinSnapshot } from '@/lib/types';
 
@@ -61,6 +62,11 @@ export function QuickDecisionBar({
         </button>
       </div>
       <p className="mt-1 break-words"><span className="font-semibold">Tipp:</span> {recommendation}</p>
+      {isFreeSaturday2027(new Date(snapshot.generatedAtIso)) && (
+        <p className="mt-1 rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-900">
+          {FREE_SATURDAY_2027_LABEL}
+        </p>
+      )}
       {alerts.length > 0 ? (
         <ol aria-label="Akute Störungen" className="mt-1 space-y-0.5">
           {alerts.map((alert) => (

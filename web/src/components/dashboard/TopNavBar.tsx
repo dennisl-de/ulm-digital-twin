@@ -500,7 +500,7 @@ export function TopNavBar({
         </div>
       </div>
 
-      <AlertBanner refreshError={refreshError} />
+      <AlertBanner refreshError={refreshError} alerts={snapshot.ninaAlerts} />
     </header>
   );
 }
