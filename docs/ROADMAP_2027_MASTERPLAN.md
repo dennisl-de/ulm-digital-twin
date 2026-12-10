@@ -213,32 +213,27 @@
 - [ ] Nach jedem Task: Tests grün + `git commit` + `docs/STATE.md` kurz updaten.
 - [ ] Wenn ein API-Key fehlt (z. B. Mobilithek), erst mit Mock-Daten + Unit-Test fertigbauen, dann Key in `.env` / GitHub Secrets eintragen. Sag Dennis dann aber ehrlich und genau was fehlt und was man noch machen muss dass Datenquelle X richtig angebunden ist.
 
-## 6. Open items for the roadmap retrospective
+## 6. Offene Punkte und Prüfergebnisse
 
-- **1.4 — source data pending.** The verified SWU ZIP ends on 2026-12-31. The three
-  P+R stop IDs are known. The parking coordinates and capacities still need confirmation.
-- **PR #5 — production merge pending at the Stage 2 checkpoint.** GitHub reported HTTP 500
-  through its REST merge endpoint and internal errors through GraphQL. The approved PR
-  was still open at the last check. Its successful preview remains available.
+- **1.4 · SWU-Quelldaten:** PR #5 ist in `main`. Das geprüfte SWU-ZIP endet
+  am 31.12.2026. Die drei Haltestellen-IDs sind bekannt, die Parkplatzkoordinaten
+  und Stellplatzzahlen fehlen.
+- **Etappe 2 · Archiv und Vorschau:** Der Livecheck lief mit dem Collector in
+  GitHub Actions. Die Vorschau zeigt die Oberfläche und verwendet frische
+  Snapshots, sobald sie auf ihrem Datenpfad vorliegen. Neue Archivdaten werden
+  über den stündlichen Workflow nach Veröffentlichung erzeugt.
 
-### Discussion after the roadmap
+### Etappe 2 – Umsetzung und Quellencheck
 
-- **Show my location.** Consider a clearly labeled “Mein Standort” action on the
-  mobile map. After the user taps it, use the browser's native permission prompt
-  and, if granted, show a position marker and accuracy circle. If denied, leave
-  the map usable and keep address search and manual map selection available.
-  Decide whether to center once or let users opt into follow mode. Keep the
-  location on the device unless a feature explicitly needs to send it.
-
-### Stage 2 deployment and source verification log
-
-| Task | Implemented | Open |
+| Task | Umgesetzt und geprüft | Offen |
 | --- | --- | --- |
-| 2.1 | DATEX II namespace support, bayerische Bounding Box, major bottlenecks, merged GeoJSON and local-day counts | Live VIZ-BY/ArbIS delivery needs the approved subscription URL and any provider credential. Verify exact provider header/schema with that subscription. |
-| 2.2 | A7/A8 incidents plus webcam metadata archive, map markers and click-to-load still images | Chromium with a controlled webcam record verified zero initial image requests, one on click and one on manual refresh. Actual regional camera availability still depends on the feed. |
-| 2.3 | GBFS station availability, charging adapter, LHP gauge archive and web views | A verified MobiData charging occupancy endpoint and live per-station water level, discharge, trend and temperature are not yet proven. Missing values remain empty. |
-| 2.4 | Bike and street climate snapshots and historical series | Lupferbrücke, Neu-Ulm and Eselsberg still need confirmed working endpoints and payload contracts. Sensor.Community works independently when reachable. |
-| 2.5 | Robots-aware JSON-LD fact collector for four venues, event archive, temporary travel-impact adjustment | Verify each venue's public listing, robots rules, structured fields and reuse conditions. No records are emitted for blocked pages or unknown time/place. |
+| 2.1 | DATEX II, regionale Filterung, Hervorhebung wichtiger Engstellen, BW/BY-GeoJSON und tägliche Parquet-Werte. Live 27 BW-Baustellen. | Für VIZ-BY/ArbIS fehlt die freigegebene Abo-URL. Die echte BY-Lieferung einschließlich Authentifizierung und Schema ist daher ungeprüft. |
+| 2.2 | Alle sechs Autobahn-Endpunkte antworteten. Der Livecheck lieferte sechs regionale Meldungen. Chromium mit kontrollierter Webcam bestätigte null Bildabrufe beim Start, einen beim Öffnen und einen beim manuellen Aktualisieren. | Der Live-Feed meldete keine Webcam im Umkreis. Ein echtes Standbild konnte deshalb noch nicht geprüft werden. |
+| 2.3 | GBFS-Stationen und Ladepunkte können validiert und angezeigt werden. LHP lieferte Neu-Ulm/Donau und Wiblingen/Iller als Warnpegel. | Der Livecheck lieferte keine Sharing-Daten. Für Ladepunkte fehlt ein bestätigter Belegungsfeed. LHP lieferte keine physikalischen Messwerte, und Ulm/Blau fehlte in diesem Feed. Amtliche Messwert-Endpunkte für Pegelstand, Abfluss, Trend und Temperatur sind noch zu verifizieren. |
+| 2.4 | Sensor.Community lieferte live 13 Klima-Messreihen. Fahrrad- und Klima-Connectoren, Snapshot und Archiv sind vorbereitet. | Lupferbrücke lieferte keine verwendbaren Zählwerte. Für Neu-Ulm und Eselsberg fehlen bestätigte Endpunkte mit Datenformat. |
+| 2.5 | JSON-LD-Sammler mit robots.txt-Prüfung, gezieltem Datenschema und möglichem Event-Einfluss auf den Stressindex. Glacis-Galerie war erreichbar und lieferte keine verwertbaren Eventeinträge. | Für Arena, Messe/CCU und den Ulmer Kalender lieferten die geprüften Adressen keinen nutzbaren Abruf. Öffentliche Listing-URLs, strukturierte Fakten und Nutzungsbedingungen sind noch zu bestätigen. |
+
+[Live-Quellencheck in GitHub Actions](https://github.com/dennisl-de/ulm-digital-twin/actions/runs/48601764026)
 
 ### Stage 2 collector configuration
 
@@ -256,3 +251,15 @@
   `EVENT_GLACIS_URL` override public official JSON-LD listing URLs. A source
   with a redirect, unavailable robots policy, unverified venue or date-only
   entry is not used for a travel-impact alert.
+
+
+## 7. Diskussionspunkte nach Abschluss der Roadmap
+
+- **Mein Standort auf der Karte.** Auf Mobilgeräten eine gut sichtbare Aktion
+  „Mein Standort anzeigen“ anbieten. Beim Antippen fragt der Browser mit
+  seinem nativen Dialog nach der Standortfreigabe. Bei Zustimmung einen
+  Positionsmarker mit Genauigkeitskreis zeigen. Bei Ablehnung bleiben Karte,
+  Suche und manuelle Auswahl nutzbar. Es gibt bereits eine GPS-Abfrage für
+  den Routenstart. Zu klären bleibt, ob die Kartenansicht einmal zentriert oder
+  optional der Position folgt. Die Position auf dem Gerät belassen, solange
+  keine ausdrücklich gewählte Funktion eine Übermittlung benötigt.
