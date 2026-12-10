@@ -35,11 +35,17 @@ npm run dev
 
 ### SWU-Netz 2027 und P+R
 
-Für den Fahrplanimport die offizielle SWU-ZIP-Download-URL als `SWU_GTFS_URL` im Prozess setzen
-und in `collector/` den Befehl `uv run ulm-mining swu-network --data-dir ../data` ausführen.
-Die Ausgabe `data/swu_2027.json` kann die Web-App lokal oder aus `ULMMINING_DATA_BASE_URL` lesen.
-Für bestätigte P+R-Standorte nimmt die Web-App Kapazität, Koordinaten, SWU-Haltestellennummer
-und Quellenlink über `SWU_PARK_AND_RIDE_2027_JSON` entgegen (siehe `web/.env.example`).
+In `collector/` lädt `uv run ulm-mining swu-network --data-dir ../data` das
+[offizielle SWU-GTFS-ZIP](https://gtfs.swu.de/daten/SWU.zip). `SWU_GTFS_URL`
+überschreibt den Feed bei Bedarf. Der Import veröffentlicht erst Daten, wenn das ZIP
+Fahrten ab 2027 enthält. Die Ausgabe `data/swu_2027.json` kann die Web-App lokal oder
+aus `ULMMINING_DATA_BASE_URL` lesen.
+
+Die SWU-Haltestellen für Science Park II (1249), Kuhberg Schulzentrum (1390)
+und Donauhalle (1054) sind hinterlegt. Für bestätigte P+R-Anlagen nimmt die App
+Kapazität, Parkplatzkoordinaten und Quellenlink über `SWU_PARK_AND_RIDE_2027_JSON`
+entgegen (siehe `web/.env.example`). Eine abweichende Haltestellen-ID lässt sich
+pro Anlage angeben.
 
 ## Datenquellen & Lizenzen (0 €)
 - **Parken in Ulm:** `parken-in-ulm.de` (`dl-de/by-2-0`) · **MobiData BW:** ParkAPI v3 & BEMaS Baustellen (DATEX II)

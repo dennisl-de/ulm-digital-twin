@@ -23,11 +23,11 @@ describe('SWU network 2027', () => {
     expect(readSwuParkAndRideSites('{}')).toEqual([]);
     const sites = readSwuParkAndRideSites(JSON.stringify({
       'science-park-ii': {
-        lat: 48.42, lon: 9.95, capacity: 100, stopNumber: 123,
+        lat: 48.42, lon: 9.95, capacity: 100,
         sourceUrl: 'https://example.test/park-and-ride',
       },
     }));
     expect(sites).toHaveLength(1);
-    expect(sites[0]).toMatchObject({ name: 'P+R Science Park II', line: '2', capacity: 100 });
+    expect(sites[0]).toMatchObject({ name: 'P+R Science Park II', line: '2', capacity: 100, stopNumber: 1249 });
   });
 });

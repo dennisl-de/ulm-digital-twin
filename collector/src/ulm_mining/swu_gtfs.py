@@ -13,6 +13,7 @@ from zipfile import ZipFile
 import httpx
 from pydantic import BaseModel
 
+SWU_GTFS_URL = "https://gtfs.swu.de/daten/SWU.zip"
 NETWORK_START = date(2027, 1, 1)
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")

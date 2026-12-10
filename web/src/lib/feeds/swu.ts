@@ -399,7 +399,7 @@ const ParkAndRideDataSchema = z.record(z.object({
   lat: z.number().min(48.28).max(48.50),
   lon: z.number().min(9.80).max(10.18),
   capacity: z.number().int().positive(),
-  stopNumber: z.number().int().positive(),
+  stopNumber: z.number().int().positive().optional(),
   sourceUrl: z.string().url().startsWith('https://'),
 }));
 
@@ -410,7 +410,7 @@ export function readSwuParkAndRideSites(
     const data = ParkAndRideDataSchema.parse(JSON.parse(raw ?? '{}'));
     return SWU_PARK_AND_RIDE_2027.flatMap((site) => {
       const details = data[site.id];
-      return details ? [{ ...details, ...site }] : [];
+      return details ? [{ ...site, ...details, stopNumber: details.stopNumber ?? site.stopNumber }] : [];
     });
   } catch {
     return [];

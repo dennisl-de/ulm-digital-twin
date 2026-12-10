@@ -1,4 +1,4 @@
-import { SWU_PARK_AND_RIDE_2027 } from '@/lib/data/ulm-catalog';
+import { SWU_NETWORK_2027_URL, SWU_PARK_AND_RIDE_2027 } from '@/lib/data/ulm-catalog';
 import type { NearestStopResult, OriginPoint, TwinSnapshot } from '@/lib/types';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -211,6 +211,9 @@ export function TransitPanel({
         ) : (
           <p className="text-xs">Der GTFS-Fahrplan für das Netz 2027 ist hier noch nicht verfügbar.</p>
         )}
+        <a href={SWU_NETWORK_2027_URL} className="inline-block text-xs underline">
+          Liniennetz und Fahrpläne bei der SWU
+        </a>
         <ul className="space-y-1 text-xs">
           {SWU_PARK_AND_RIDE_2027.map((site) => {
             const details = snapshot.swuParkAndRide?.find((item) => item.id === site.id);
