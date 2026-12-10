@@ -12,12 +12,14 @@ import type {
   NearestStopResult,
   OriginPoint,
   ParkingFacility,
+  QuickDecisionAlert,
   RankedParking,
   RouteDestination,
   StressComponent,
   StressIndexResult,
   StressLevel,
   TransitSummary,
+  TwinSnapshot,
   WeatherSnapshot,
 } from '@/lib/types';
 
@@ -578,5 +580,95 @@ export function buildMobilityRecommendation(
     estimatedCarMinutes,
     estimatedTransitMinutes,
     reasons,
+  };
+}
+
+type QuickDecisionSnapshot = Pick<
+  TwinSnapshot,
+  'generatedAtIso' | 'stressIndex' | 'transit' | 'roadworks' | 'autobahn' | 'quickAlerts'
+>;
+
+const alertPriority: Record<QuickDecisionAlert['kind'], number> = {
+  nina: 0,
+  road: 1,
+  event: 2,
+};
+
+function isParkAndRide(facility: ParkingFacility) {
+  // The upstream adapter also uses this type for ordinary off-street car parks.
+  return facility.type === 'park_and_ride' &&
+    /\bp\s*[+&]\s*r\b|\bpark\s*(?:[+&]|and|und)\s*ride\b/i.test(facility.name);
+}
+
+export function buildQuickDecision(
+  snapshot: QuickDecisionSnapshot,
+  rankedParking: RankedParking[]
+): { recommendation: string; alerts: QuickDecisionAlert[] } {
+  const snapshotTime = Date.parse(snapshot.generatedAtIso);
+  const roadAlerts: QuickDecisionAlert[] = snapshot.roadworks
+    .filter((road) => road.severity === 'closure' || road.isMajorBottleneck)
+    .filter((road) => {
+      const start = Date.parse(road.startDate ?? '');
+      const end = Date.parse(road.endDate ?? '');
+      return !(start > snapshotTime || end < snapshotTime);
+    })
+    .map((road) => ({ id: road.id, kind: 'road', title: `${road.road} · ${road.title}` }));
+
+  for (const warning of snapshot.autobahn.filter((incident) => incident.kind === 'warning')) {
+    roadAlerts.push({ id: warning.id, kind: 'road', title: `${warning.road} · ${warning.title}` });
+  }
+
+  const alerts = [...(snapshot.quickAlerts ?? []), ...roadAlerts]
+    .sort((a, b) => alertPriority[a.kind] - alertPriority[b.kind])
+    .filter((alert, index, list) =>
+      list.findIndex((other) => other.kind === alert.kind && other.id === alert.id) === index
+    )
+    .slice(0, 3);
+
+  const free = rankedParking.filter(({ facility }) =>
+    facility.city === 'ulm' && facility.hasRealtime && !facility.isStale &&
+    facility.status !== 'full_or_closed' && (facility.vacant ?? 0) > 0
+  );
+  const garage = free.find(({ facility }) => !isParkAndRide(facility));
+  const parking = snapshot.stressIndex.components.find((component) => component.key === 'parking');
+  const highPressure = Boolean(parking?.available && parking.score >= 78);
+  const transitHubs = snapshot.transit.hubs.filter((hub) => hub.departures.length > 0);
+
+  if (highPressure || !garage) {
+    const staticParkAndRide = rankedParking.filter(({ facility }) =>
+      facility.city === 'ulm' && !facility.hasRealtime && facility.total > 0
+    );
+    for (const { facility } of [...free, ...staticParkAndRide]) {
+      if (!isParkAndRide(facility)) continue;
+      const hub = transitHubs.find((candidate) =>
+        candidate.stopNumber === facility.nearestStopNumber &&
+        haversineMeters(candidate.lat, candidate.lon, facility.lat, facility.lon) <= 600
+      );
+      const departure = hub?.departures[0];
+      if (!hub || !departure) continue;
+
+      const capacity = facility.hasRealtime
+        ? `${facility.vacant} frei`
+        : 'Belegung unbekannt';
+      return {
+        recommendation: `${facility.name} (${capacity}) · Linie ${departure.routeName} ab ${hub.name}`,
+        alerts,
+      };
+    }
+
+    if (transitHubs.length > 0) {
+      return {
+        recommendation: highPressure ? 'Hoher Parkdruck in Ulm · SWU prüfen' : 'SWU-Abfahrten prüfen',
+        alerts,
+      };
+    }
+  }
+
+  const availableParking = garage ?? free[0];
+  return {
+    recommendation: availableParking
+      ? `${availableParking.facility.name} · ${availableParking.facility.vacant} freie Plätze`
+      : 'Keine bestätigten freien Plätze oder SWU-Abfahrten',
+    alerts,
   };
 }
