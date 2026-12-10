@@ -1,3 +1,5 @@
+import type { RegionalSnapshots } from '@/lib/feeds/regional';
+
 export type TwinLens = 'mobility' | 'water' | 'climate' | 'mining';
 export type MapTheme = 'dark' | 'daylight' | 'satellite';
 export type DestinationId = 'muenster' | 'bahnhof' | 'neu-ulm' | 'ccu' | 'uni';
@@ -451,6 +453,7 @@ export interface TwinSnapshot {
   roadworks: RoadworkFeature[];
   /** Active NINA warnings and major events, when their feeds are connected. */
   ninaAlerts?: NinaAlert[];
+  regional?: RegionalSnapshots;
   quickAlerts?: Array<QuickDecisionAlert & { kind: 'nina' | 'event' }>;
   floodGauges: FloodGauge[];
   datenhub: DatenhubSensors;

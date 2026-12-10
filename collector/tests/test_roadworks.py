@@ -226,3 +226,20 @@ def test_write_baustellen_geojson_is_compact(tmp_path: Path) -> None:
     assert payload["totalCount"] == 1
     assert payload["features"][0]["properties"]["severity"] == "closure"
     assert target.stat().st_size < 60_000
+
+
+def test_mobilithek_namespaces_and_regional_bbox():
+    doc = b"""<d2LogicalModel xmlns="http://datex2.eu/schema/3/d2Payload"
+                 xmlns:s="http://datex2.eu/schema/3/situation"
+                 xmlns:l="http://datex2.eu/schema/3/locationReferencing">
+      <s:situation id="by-b10"><s:situationRecord>
+        <l:pointCoordinates><l:latitude>48.41</l:latitude><l:longitude>10.13</l:longitude></l:pointCoordinates>
+        <l:roadNumber>B 10</l:roadNumber>
+      </s:situationRecord></s:situation>
+      <s:situation id="out"><s:situationRecord>
+        <l:pointCoordinates><l:latitude>48.51</l:latitude><l:longitude>10.13</l:longitude></l:pointCoordinates>
+      </s:situationRecord></s:situation>
+    </d2LogicalModel>"""
+    records = parse_roadworks_stream([doc], source="mobilithek")
+    assert [record.id for record in records] == ["by-b10"]
+    assert records[0].to_feature()["properties"]["isMajorBottleneck"] is True

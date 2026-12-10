@@ -18,5 +18,6 @@
 - **M2 / Polish (GoatCounter Analytics & Mobile 3D-First UX):** Lightweight cookieless GoatCounter integration (`NEXT_PUBLIC_GOATCOUNTER_CODE`), mobile starts directly on the 3D map with a compact bottom Live-Data Teaser Dock and animated slide-up Bottom-Sheet cockpit.
 
 ## Next
+- **2027 Roadmap / Stage 2:** Regional collectors and web overlays are implemented on the preview branch. Provider access, missing measurements and outstanding live checks are tracked in the roadmap.
 - Set `NEXT_PUBLIC_GOATCOUNTER_CODE` in Vercel after creating the free GoatCounter site.
 - Monitor 15-min GitHub Actions `UlmMining` Parquet growth & optional custom domain / BayernInfo Neu-Ulm roadworks URL (`MOBILITHEK_BAUSTELLEN_URL`).

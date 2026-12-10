@@ -379,10 +379,10 @@ export async function fetchAutobahnIncidents(): Promise<{
             if (
               Number.isNaN(lat) ||
               Number.isNaN(lon) ||
-              lat < 48.2 ||
-              lat > 48.6 ||
-              lon < 9.6 ||
-              lon > 10.35
+              lat < 48.25 ||
+              lat > 48.55 ||
+              lon < 9.75 ||
+              lon > 10.25
             ) {
               continue;
             }

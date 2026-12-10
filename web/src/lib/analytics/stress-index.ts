@@ -1,3 +1,4 @@
+import type { RegionalEvent } from '@/lib/feeds/regional';
 import {
   estimateDriveMinutes,
   estimateTransitRideMinutes,
@@ -613,6 +614,7 @@ export function buildQuickDecision(
       const end = Date.parse(road.endDate ?? '');
       return !(start > snapshotTime || end < snapshotTime);
     })
+    .sort((a, b) => Number(Boolean(b.isMajorBottleneck)) - Number(Boolean(a.isMajorBottleneck)))
     .map((road) => ({ id: road.id, kind: 'road', title: `${road.road} · ${road.title}` }));
 
   for (const warning of snapshot.autobahn.filter((incident) => incident.kind === 'warning')) {
@@ -684,5 +686,26 @@ export function buildQuickDecision(
       ? `${availableParking.facility.name} · ${availableParking.facility.vacant} freie Plätze`
       : 'Keine bestätigten freien Plätze oder SWU-Abfahrten',
     alerts,
+  };
+}
+
+
+export function getTrafficEvents(events: RegionalEvent[], now: Date): RegionalEvent[] {
+  return events.filter((event) => {
+    const start = Date.parse(event.start_iso);
+    const end = Date.parse(event.end_iso ?? event.start_iso);
+    return event.expected_impact === 'high' &&
+      now.getTime() >= start - 2 * 3_600_000 && now.getTime() <= end + 3_600_000;
+  });
+}
+
+export function applyEventImpact(index: StressIndexResult, events: RegionalEvent[]): StressIndexResult {
+  if (index.confidence === 'unavailable' || events.length === 0) return index;
+  const score = Math.min(100, index.score + Math.min(12, 6 * events.length));
+  return {
+    ...index,
+    score,
+    ...classifyStressLevel(score),
+    summary: `${index.summary} · Erhöhtes Verkehrsaufkommen bei ${events[0].venue_name} erwartet.`,
   };
 }

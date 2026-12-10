@@ -1,6 +1,7 @@
-import { computeStressIndex } from '@/lib/analytics/stress-index';
+import { applyEventImpact, computeStressIndex, getTrafficEvents } from '@/lib/analytics/stress-index';
 import { fetchNinaAlerts } from '@/lib/feeds/nina';
 import { fetchParkingFeeds } from '@/lib/feeds/parking';
+import { readRegionalSnapshots } from '@/lib/feeds/regional';
 import { loadRegionalRoadworks } from '@/lib/feeds/roadworks';
 import { fetchParkAndRideDepartures, fetchSwuTransitFeed, readSwuNetwork2027, readSwuParkAndRideSites } from '@/lib/feeds/swu';
 import {
@@ -65,6 +66,7 @@ export async function getLiveTwinSnapshot(options?: {
     swuNetwork2027,
     swuParkAndRideDepartures,
     nina,
+    regional,
   ] = await Promise.all([
     fetchParkingFeeds(now),
     fetchSwuTransitFeed(),
@@ -78,6 +80,7 @@ export async function getLiveTwinSnapshot(options?: {
     readSwuNetwork2027(now),
     fetchParkAndRideDepartures(swuParkAndRide),
     fetchNinaAlerts(now),
+    readRegionalSnapshots(now),
   ]);
 
   const enrichedParking: ParkingFacility[] = parkingRes.facilities.map((f) => {
@@ -96,11 +99,12 @@ export async function getLiveTwinSnapshot(options?: {
     }
   }
 
-  const stressIndex = computeStressIndex(
+  const activeEvents = getTrafficEvents(regional.events?.events ?? [], now);
+  const stressIndex = applyEventImpact(computeStressIndex(
     enrichedParking,
     transitRes.summary,
     weatherRes.weather
-  );
+  ), activeEvents);
 
   const realtimeFacilities = enrichedParking.filter((f) => f.hasRealtime);
   const staticFacilities = enrichedParking.filter((f) => !f.hasRealtime);
@@ -134,10 +138,18 @@ export async function getLiveTwinSnapshot(options?: {
     swuNetwork2027,
     swuParkAndRide,
     swuParkAndRideDepartures,
-    autobahn: autobahnRes.incidents,
+    autobahn: regional.traffic?.successfulFeeds === 6
+      ? regional.traffic.items.filter((item) => item.kind !== 'webcam')
+      : autobahnRes.incidents,
+    regional,
     roadworks: roadworksRes.roadworks,
     ninaAlerts: nina.alerts,
-    quickAlerts: nina.alerts.map(({ id, headline }) => ({ id, kind: 'nina', title: headline })),
+    quickAlerts: [
+      ...nina.alerts.map(({ id, headline }) => ({ id, kind: 'nina' as const, title: headline })),
+      ...activeEvents.map(({ id, title, venue_name }) => ({
+        id, kind: 'event' as const, title: `${venue_name} · ${title}`,
+      })),
+    ],
     floodGauges: floodRes.gauges,
     datenhub: datenhubRes.sensors,
     airQuality: airRes.airQuality,
