@@ -9,9 +9,9 @@ compact ``data/baustellen.geojson`` FeatureCollection (0 EUR, no API key).
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import os
+import re
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -60,6 +60,16 @@ class RoadworkRecord(BaseModel):
     # GeoJSON order: [lon, lat] pairs taken from gmlLineString/posList.
     line_coords: list[list[float]] = Field(default_factory=list)
 
+    @property
+    def is_major_bottleneck(self) -> bool:
+        label = " ".join(
+            value for value in (self.road_number, self.road_name, self.roadworks_name) if value
+        ).casefold()
+        return bool(re.search(
+            r"gänstorbrücke|gaenstorbruecke|wallstraßenbrücke|wallstrassenbruecke|"
+            r"kienlesbergstra(?:ße|sse)|adenauerbr(?:ü|ue)cke|\bb\s*(?:10|28)\b", label
+        ))
+
     def to_feature(self) -> dict[str, Any]:
         """Convert to a GeoJSON Feature with the compact property names the web app reads."""
         title = (
@@ -82,6 +92,7 @@ class RoadworkRecord(BaseModel):
             "title": title,
             "description": description,
             "severity": self.severity,
+            "isMajorBottleneck": self.is_major_bottleneck,
             "startDate": self.start_time,
             "endDate": self.end_time,
             "lat": _coord(self.latitude),
@@ -152,10 +163,9 @@ def _text(elem: ET.Element, tag: str) -> str | None:
 
 def _descendant_text(elem: ET.Element, ns: str, path: str) -> str | None:
     node = elem.find(".//" + "/".join(_q(ns, step) for step in path.split("/")))
-    if node is None or node.text is None:
-        return None
-    value = node.text.strip()
-    return value or None
+    if node is None:
+        node = elem.find(".//" + "/".join(f"{{*}}{step}" for step in path.split("/")))
+    return node.text.strip() or None if node is not None and node.text else None
 
 
 def _floating(value: str | None) -> float | None:
@@ -202,27 +212,27 @@ def _display_point(record: ET.Element, ns: str) -> tuple[float, float] | None:
     return None
 
 
-def _line_coords(record: ET.Element, ns: str) -> list[list[float]]:
+def _line_coords(record: ET.Element) -> list[list[float]]:
     candidates = [
         _parse_pos_list(node.text)
-        for node in record.findall(".//" + _q(ns, "gmlLineString") + "/" + _q(ns, "posList"))
+        for node in record.findall(".//{*}gmlLineString/{*}posList")
     ]
     if not candidates:
         candidates = [
             _parse_pos_list(node.text)
-            for node in record.findall(".//" + _q(ns, "posList"))
+            for node in record.findall(".//{*}posList")
         ]
     usable = [coords for coords in candidates if len(coords) >= 2]
     return max(usable, key=len) if usable else []
 
 
-def _comments(record: ET.Element, ns: str) -> dict[str, str]:
+def _comments(record: ET.Element) -> dict[str, str]:
     comments: dict[str, str] = {}
-    for block in record.findall(".//" + _q(ns, "generalPublicComment")):
-        text_node = block.find(".//" + _q(ns, "value"))
-        kind_node = block.find(".//" + _q(ns, "commentType2"))
+    for block in record.findall(".//{*}generalPublicComment"):
+        text_node = block.find(".//{*}value")
+        kind_node = block.find(".//{*}commentType2")
         if kind_node is None:
-            kind_node = block.find(".//" + _q(ns, "commentType"))
+            kind_node = block.find(".//{*}commentType")
         if text_node is None or text_node.text is None or kind_node is None:
             continue
         kind = kind_node.text.strip() if kind_node.text else ""
@@ -274,7 +284,7 @@ def _severity(record: ET.Element, ns: str, comments: dict[str, str]) -> Severity
 def _parse_situation(
     situation: ET.Element, ns: str, source: str
 ) -> RoadworkRecord | None:
-    records = situation.findall(_q(ns, "situationRecord"))
+    records = situation.findall("{*}situationRecord")
     if not records:
         return None
 
@@ -282,27 +292,35 @@ def _parse_situation(
     point: tuple[float, float] | None = None
     line: list[list[float]] = []
 
+    def inside(lat: float, lon: float) -> bool:
+        if source == "mobilithek":
+            return 48.28 <= lat <= 48.50 and 9.80 <= lon <= 10.18
+        return _in_bbox(lat, lon)
+
     for record in records:
-        candidate_line = _line_coords(record, ns)
+        candidate_line = _line_coords(record)
         candidate_point = _display_point(record, ns)
         if candidate_point is None:
             if not candidate_line:
                 continue
             candidate_point = (candidate_line[0][1], candidate_line[0][0])
-        if _in_bbox(*candidate_point) or any(
-            _in_bbox(lat, lon) for lon, lat in candidate_line
-        ):
+        if inside(*candidate_point) or any(inside(lat, lon) for lon, lat in candidate_line):
+            if not inside(*candidate_point):
+                lon, lat = next((lon, lat) for lon, lat in candidate_line if inside(lat, lon))
+                candidate_point = lat, lon
             chosen, point, line = record, candidate_point, candidate_line
             break
 
     if chosen is None or point is None:
         return None
 
-    comments = _comments(chosen, ns)
+    comments = _comments(chosen)
     road_number = _descendant_text(chosen, ns, "linearElement/roadNumber") or (
         _descendant_text(chosen, ns, "roadInformation/roadNumber")
     )
+    road_number = road_number or _descendant_text(chosen, ns, "roadNumber")
     road_name = _descendant_text(chosen, ns, "linearElement/roadName/values/value")
+    road_name = road_name or _descendant_text(chosen, ns, "roadName/value")
 
     record_id = situation.get("id") or chosen.get("id")
     if not record_id:
@@ -356,7 +374,11 @@ def _download_roadworks(url: str, *, source: str) -> list[RoadworkRecord]:
     }
     with httpx.Client(
         headers=headers, follow_redirects=True, timeout=httpx.Timeout(90.0)
-    ) as client, client.stream("GET", url) as response:
+    ) as client, client.stream(
+        "GET", url, headers={"x-api-key": key} if (
+            source == "mobilithek" and (key := os.environ.get("MOBILITHEK_API_KEY"))
+        ) else None, follow_redirects=source != "mobilithek"
+    ) as response:
         response.raise_for_status()
         return parse_roadworks_stream(response.iter_bytes(), source=source)
 
@@ -376,7 +398,7 @@ async def fetch_mobilithek_roadworks(url: str | None = None) -> list[RoadworkRec
     try:
         return await fetch_roadworks(target, source="mobilithek")
     except (httpx.HTTPError, ET.ParseError, OSError) as exc:
-        logger.warning("Mobilithek roadworks fetch failed (non-fatal): %s", exc)
+        logger.warning("Mobilithek roadworks fetch failed: %s", type(exc).__name__)
         return []
 
 
@@ -420,8 +442,8 @@ async def write_baustellen_geojson(
     payload = build_baustellen_geojson(collected, generated_at=now)
     path = Path(data_dir) / "baustellen.geojson"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n",
-        encoding="utf-8",
-    )
+    from ulm_mining.stage2_storage import write_roadwork_stats, write_snapshot
+
+    write_roadwork_stats(path.parent, collected, now or datetime.now(UTC))
+    write_snapshot(path, payload)
     return payload["totalCount"]

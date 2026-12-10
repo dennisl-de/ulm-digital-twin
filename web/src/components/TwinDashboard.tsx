@@ -24,6 +24,7 @@ import { TwinMap3D, type MapFlyTarget } from '@/components/TwinMap3D';
 import { domainNavItems } from './dashboard/dashboard-display';
 import type { MobilitySubTab, SortMode, RoadFilter } from './dashboard/dashboard-display';
 import { TopNavBar } from './dashboard/TopNavBar';
+import { RegionalDataPanel } from './dashboard/RegionalDataPanel';
 import { DetailDrawer } from './dashboard/DetailDrawer';
 import { MobilityPulse } from './dashboard/MobilityPulse';
 import { ParkingPanel } from './dashboard/ParkingPanel';
@@ -469,6 +470,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           setMobilitySubTab={setMobilitySubTab}
           mobilitySubTab={mobilitySubTab}
         >
+          {(lens !== 'mobility' || mobilitySubTab === 'roads') && (
+            <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase} />
+          )}
           {lens === 'mobility' && mobilitySubTab === 'pulse' && (
             <MobilityPulse
               origin={origin}

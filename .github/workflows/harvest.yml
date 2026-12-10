@@ -33,6 +33,17 @@ jobs:
         run: uv sync --frozen --no-dev
 
       - name: Harvest live Ulm & Neu-Ulm feeds into Zstd Parquet
+        env:
+          MOBILITHEK_API_KEY: ${{ secrets.MOBILITHEK_API_KEY }}
+          MOBILITHEK_BAUSTELLEN_URL: ${{ secrets.MOBILITHEK_BAUSTELLEN_URL || vars.MOBILITHEK_BAUSTELLEN_URL }}
+          MOBIDATA_CHARGING_URL: ${{ vars.MOBIDATA_CHARGING_URL }}
+          BIKE_ULM_URL: ${{ vars.BIKE_ULM_URL }}
+          BIKE_NEU_ULM_URL: ${{ vars.BIKE_NEU_ULM_URL }}
+          CLIMATE_ESELSBERG_URL: ${{ vars.CLIMATE_ESELSBERG_URL }}
+          EVENT_ARENA_URL: ${{ vars.EVENT_ARENA_URL }}
+          EVENT_MESSE_URL: ${{ vars.EVENT_MESSE_URL }}
+          EVENT_MUENSTERPLATZ_URL: ${{ vars.EVENT_MUENSTERPLATZ_URL }}
+          EVENT_GLACIS_URL: ${{ vars.EVENT_GLACIS_URL }}
         working-directory: collector
         run: uv run ulm-mining harvest --data-dir ../data
 

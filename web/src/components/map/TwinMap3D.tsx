@@ -24,6 +24,9 @@ import { useStreetViewLayers } from './use-street-view-layers';
 import { useMapRoute } from './use-map-route';
 import { useMapMarkers } from './use-map-markers';
 import { useStreetView } from './use-street-view';
+import { WebcamPopup } from './WebcamPopup';
+import { useRegionalMarkers } from './use-regional-markers';
+import type { AutobahnWebcam } from '@/lib/feeds/regional';
 import { useAircraft } from './use-aircraft';
 
 export function TwinMap3D({
@@ -63,6 +66,7 @@ export function TwinMap3D({
   const lastFlySeqRef = useRef<number>(-1);
   const terrainActiveRef = useRef(false);
 
+  const [camera, setCamera] = useState<AutobahnWebcam | null>(null);
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [is3D, setIs3D] = useState(true);
   const [layerDrawerOpen, setLayerDrawerOpen] = useState(false);
@@ -206,8 +210,11 @@ export function TwinMap3D({
     setInspectedAir,
     aircraft,
   });
+  useRegionalMarkers(mapRef, styleLoaded, snapshot.regional, layers.autobahn,
+    layers.parking, pickMode, setCamera);
+
   const hasBottomPopup = Boolean(
-    selectedRanked ||
+    camera || selectedRanked ||
       inspectedRoadwork ||
       inspectedAutobahn ||
       inspectedGauge ||
@@ -273,6 +280,9 @@ export function TwinMap3D({
         setInspectedRoadwork={setInspectedRoadwork}
         mapRef={mapRef}
       />
+      {camera && layers.autobahn && !pickMode && (
+        <WebcamPopup key={camera.id} camera={camera} onClose={() => setCamera(null)} />
+      )}
       <MapInspectors
         selectedRanked={selectedRanked}
         dark={dark}
