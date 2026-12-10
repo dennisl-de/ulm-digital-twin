@@ -218,10 +218,13 @@
 - **1.4 · SWU-Quelldaten:** PR #5 ist in `main`. Das geprüfte SWU-ZIP endet
   am 31.12.2026. Die drei Haltestellen-IDs sind bekannt, die Parkplatzkoordinaten
   und Stellplatzzahlen fehlen.
-- **Etappe 2 · Archiv und Vorschau:** Der Livecheck lief mit dem Collector in
-  GitHub Actions. Die Vorschau zeigt die Oberfläche und verwendet frische
-  Snapshots, sobald sie auf ihrem Datenpfad vorliegen. Neue Archivdaten werden
-  über den stündlichen Workflow nach Veröffentlichung erzeugt.
+- **Etappe 2 · Archiv und Vorschau:** Der ursprüngliche Livecheck lief separat
+  in GitHub Actions. Die Vorschau enthält jetzt einen echten Start-Snapshot
+  vom 10.12.2026 um 20:07 UTC mit Autobahnmeldungen, Baustellen, Pegelmeldungen
+  und Klima-Messreihen. Auf der Karte führt „Regionaldaten“ direkt zur
+  Quellenübersicht. Neuere Collector-Daten haben Vorrang. Verkehrs- und
+  Messwert-Snapshots werden nach drei Stunden nicht mehr als aktuell gelesen.
+  [Erfassung des Vorschau-Snapshots](https://github.com/dennisl-de/ulm-digital-twin/actions/runs/48636155776)
 
 ### Etappe 2 – Umsetzung und Quellencheck
 

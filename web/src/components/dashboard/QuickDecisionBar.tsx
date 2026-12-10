@@ -1,4 +1,5 @@
 import { ChevronUp } from 'lucide-react';
+import { RegionalOverview } from './RegionalDataPanel';
 import { FREE_SATURDAY_2027_LABEL, isFreeSaturday2027 } from '@/lib/data/ulm-catalog';
 import { buildQuickDecision } from '@/lib/analytics/stress-index';
 import type { QuickDecisionAlert, RankedParking, StressLevel, TwinSnapshot } from '@/lib/types';
@@ -83,6 +84,7 @@ export function QuickDecisionBar({
       ) : (
         <p className="mt-1">Keine akuten Meldungen in den verfügbaren Daten.</p>
       )}
+      <RegionalOverview snapshot={snapshot} />
     </aside>
   );
 }

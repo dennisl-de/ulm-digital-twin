@@ -93,8 +93,8 @@ async function readSnapshot<T>(
   schema: z.ZodType<T & { generatedAtIso: string }>,
   now: Date
 ): Promise<(T & { generatedAtIso: string }) | undefined> {
-  const local = async () => {
-    const file = await readFile(path.resolve(process.cwd(), '../data', name), 'utf8');
+  const local = (directory: string) => async () => {
+    const file = await readFile(path.resolve(process.cwd(), directory, name), 'utf8');
     return JSON.parse(file);
   };
 
@@ -106,7 +106,7 @@ async function readSnapshot<T>(
     });
     if (!response.ok) throw new Error(`Snapshot HTTP ${response.status}`);
     return response.json();
-  }] : []), local];
+  }] : []), local('../data'), local('data/regional')];
 
   for (const load of sources) {
     try {

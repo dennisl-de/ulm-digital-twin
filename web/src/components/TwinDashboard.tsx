@@ -470,6 +470,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           setMobilitySubTab={setMobilitySubTab}
           mobilitySubTab={mobilitySubTab}
         >
+          {(lens !== 'mobility' || mobilitySubTab === 'roads') && (
+            <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase} />
+          )}
           {lens === 'mobility' && mobilitySubTab === 'pulse' && (
             <MobilityPulse
               origin={origin}
@@ -562,7 +565,6 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           {lens === 'mining' && (
             <MiningLensPanel snapshot={snapshot} theme={theme} />
           )}
-          <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase} />
         </DetailDrawer>
         {/* Right 3D MapLibre Canvas (always mounted so Bottom-Sheet opens with zero WebGL reload) */}
         <section className="relative block h-full min-w-0 flex-1">

@@ -71,10 +71,11 @@ export async function loadRegionalRoadworks(): Promise<{
   const start = Date.now();
   const remoteBase = process.env.ULMMINING_DATA_BASE_URL?.trim();
 
-  // 1. Prefer local pre-filtered GeoJSON if present (fastest in dev/monorepo), or remote GitHub raw on Vercel
-  const tryLocal = async (): Promise<z.infer<typeof BaustellenCollectionSchema> | null> => {
+  const tryLocal = async (
+    directory: string
+  ): Promise<z.infer<typeof BaustellenCollectionSchema> | null> => {
     try {
-      const localPath = path.resolve(process.cwd(), '..', 'data', 'baustellen.geojson');
+      const localPath = path.resolve(process.cwd(), directory, 'baustellen.geojson');
       const raw = await readFile(localPath, 'utf-8');
       return BaustellenCollectionSchema.parse(JSON.parse(raw));
     } catch {
@@ -97,10 +98,15 @@ export async function loadRegionalRoadworks(): Promise<{
     }
   };
 
-  // In production with remoteBase set, try remote first so Vercel always gets the newest 15-min GitHub Actions file
-  const parsed = remoteBase
-    ? (await tryRemote()) ?? (await tryLocal())
-    : (await tryLocal()) ?? (await tryRemote());
+  const results = await Promise.all([
+    tryRemote(),
+    tryLocal('../data'),
+    tryLocal('data/regional'),
+  ]);
+  const snapshotTime = (snapshot: z.infer<typeof BaustellenCollectionSchema>) =>
+    Date.parse(snapshot.generatedAtIso ?? '') || 0;
+  const parsed = results.filter((result) => result !== null)
+    .sort((a, b) => snapshotTime(b) - snapshotTime(a))[0];
 
   if (!parsed) {
     return {
@@ -127,11 +133,11 @@ export async function loadRegionalRoadworks(): Promise<{
       id: 'baustellen',
       label: 'Baustellen Ulm & Region (BEMaS BW)',
       license: 'MobiData BW / SVZ-BW',
-      status: roadworks.length > 0 ? 'live' : 'degraded',
+      status: Date.now() - snapshotTime(parsed) <= 3 * 3_600_000 ? 'live' : 'degraded',
       latencyMs: Date.now() - start,
       itemCount: roadworks.length,
       updatedAtIso: parsed.generatedAtIso ?? null,
-      note: `${roadworks.length} aktive Maßnahmen (${closures} Vollsperrungen)`,
+      note: `${roadworks.length} gemeldete Maßnahmen (${closures} Vollsperrungen) · letzter Snapshot`,
     },
   };
 }
