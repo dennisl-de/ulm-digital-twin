@@ -217,7 +217,9 @@
 
 - **1.4 — source data pending.** The verified SWU ZIP ends on 2026-12-31. The three
   P+R stop IDs are known. The parking coordinates and capacities still need confirmation.
-- Record any unresolved live access, incomplete upstream data or unverified production behavior by task here.
+- **PR #5 — production merge pending at the Stage 2 checkpoint.** GitHub reported HTTP 500
+  through its REST merge endpoint and internal errors through GraphQL. The approved PR
+  was still open at the last check. Its successful preview remains available.
 
 ### Discussion after the roadmap
 
@@ -233,7 +235,7 @@
 | Task | Implemented | Open |
 | --- | --- | --- |
 | 2.1 | DATEX II namespace support, bayerische Bounding Box, major bottlenecks, merged GeoJSON and local-day counts | Live VIZ-BY/ArbIS delivery needs the approved subscription URL and any provider credential. Verify exact provider header/schema with that subscription. |
-| 2.2 | A7/A8 incidents plus webcam metadata archive, map markers and click-to-load still images | Verify feeds and confirm zero image requests during a browser session on the preview when regional cameras are present. |
+| 2.2 | A7/A8 incidents plus webcam metadata archive, map markers and click-to-load still images | Chromium with a controlled webcam record verified zero initial image requests, one on click and one on manual refresh. Actual regional camera availability still depends on the feed. |
 | 2.3 | GBFS station availability, charging adapter, LHP gauge archive and web views | A verified MobiData charging occupancy endpoint and live per-station water level, discharge, trend and temperature are not yet proven. Missing values remain empty. |
 | 2.4 | Bike and street climate snapshots and historical series | Lupferbrücke, Neu-Ulm and Eselsberg still need confirmed working endpoints and payload contracts. Sensor.Community works independently when reachable. |
 | 2.5 | Robots-aware JSON-LD fact collector for four venues, event archive, temporary travel-impact adjustment | Verify each venue's public listing, robots rules, structured fields and reuse conditions. No records are emitted for blocked pages or unknown time/place. |
