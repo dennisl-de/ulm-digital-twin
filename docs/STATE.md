@@ -6,7 +6,7 @@
 
 ## Completed
 - **2027 Roadmap / Task 1.5:** Cache and validate NINA warnings for Ulm and Neu-Ulm, surface them in the quick decision bar, and allow dismissing the official banner per session.
-- **2027 Roadmap / Task 1.4:** Add the SWU 2027 GTFS importer, P+R catalog and Berlin-time fare badge. The official ZIP URL and verified P+R site metadata are pending.
+- **2027 Roadmap / Task 1.4:** Add the SWU 2027 GTFS importer, P+R catalog and Berlin-time fare badge. The official SWU ZIP and stop IDs are verified. The published feed currently ends in 2026. P+R parking coordinates and capacities are pending.
 - **2027 Roadmap / Task 1.3:** Add a standalone web app manifest, Android icons and iOS home screen metadata.
 - **2027 Roadmap / Task 1.2:** Show the city stress score, a parking or SWU recommendation, and up to three urgent disruptions above the 3D map. P+R, NINA and event coverage depends on the available sources.
 - **2027 Roadmap / Task 1.1:** Split the dashboard and 3D map into focused components and hooks, added regional map bounds, and linked the existing archive view at `/zahlen`.

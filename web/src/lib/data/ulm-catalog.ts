@@ -468,11 +468,13 @@ export function buildGoogleMapsDirectionsUrl(
 }
 
 export const SWU_NETWORK_2027_START = '2027-01-01';
+export const SWU_NETWORK_2027_URL =
+  'https://www.swu.de/privatkunden/produkte-leistungen/nahverkehr/swu-verkehr-neues-stadtliniennetz-in-ulm-neu-ulm';
 
 export const SWU_PARK_AND_RIDE_2027 = [
-  { id: 'science-park-ii', name: 'P+R Science Park II', line: '2' },
-  { id: 'kuhberg-schulzentrum', name: 'P+R Kuhberg Schulzentrum', line: '2' },
-  { id: 'donauhalle-stockmahd', name: 'P+R Donauhalle / Stockmahd', line: '1' },
+  { id: 'science-park-ii', name: 'P+R Science Park II', line: '2', stopNumber: 1249 },
+  { id: 'kuhberg-schulzentrum', name: 'P+R Kuhberg Schulzentrum', line: '2', stopNumber: 1390 },
+  { id: 'donauhalle-stockmahd', name: 'P+R Donauhalle / Stockmahd', line: '1', stopNumber: 1054 },
 ] as const;
 
 export const FREE_SATURDAY_2027_LABEL = 'Heute kostenlos Bus & Bahn fahren (Waben 10/20)';
