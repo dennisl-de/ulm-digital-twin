@@ -1,3 +1,4 @@
+import { SWU_PARK_AND_RIDE_2027 } from '@/lib/data/ulm-catalog';
 import type { NearestStopResult, OriginPoint, TwinSnapshot } from '@/lib/types';
 import type { Dispatch, SetStateAction } from 'react';
 
@@ -200,6 +201,31 @@ export function TransitPanel({
           </ul>
         </section>
       )}
+      <section className={`${cardBase} space-y-2 p-4`}>
+        <h2 className="text-sm font-bold">SWU-Netz 2027 und Park &amp; Ride</h2>
+        {snapshot.swuNetwork2027 ? (
+          <p className="text-xs">
+            Linien laut GTFS-Fahrplan bis {snapshot.swuNetwork2027.validThrough.split('-').reverse().join('.')}{': '}
+            {snapshot.swuNetwork2027.lines.join(', ')}
+          </p>
+        ) : (
+          <p className="text-xs">Der GTFS-Fahrplan für das Netz 2027 ist hier noch nicht verfügbar.</p>
+        )}
+        <ul className="space-y-1 text-xs">
+          {SWU_PARK_AND_RIDE_2027.map((site) => {
+            const details = snapshot.swuParkAndRide?.find((item) => item.id === site.id);
+            return (
+              <li key={site.id}>
+                {details ? (
+                  <a className="underline" href={details.sourceUrl}>{site.name}</a>
+                ) : site.name}
+                {' · '}Linie {site.line}{' · '}
+                {details ? `${details.capacity} Stellplätze · Belegung unbekannt` : 'Standortdaten ausstehend'}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
     </div>
   );
 }

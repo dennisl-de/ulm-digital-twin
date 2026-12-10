@@ -5,12 +5,14 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 from pathlib import Path
 
 from ulm_mining.fetchers import harvest_live_bundle
 from ulm_mining.roadworks import write_baustellen_geojson
 from ulm_mining.storage import build_archive_summary, write_harvest_bundle
+from ulm_mining.swu_gtfs import write_swu_network
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -36,7 +38,18 @@ def main(argv: list[str] | None = None) -> int:
         help="Archive directory (default: ../data)",
     )
 
+    p_swu = sub.add_parser("swu-network", help="Import the official SWU GTFS network ZIP")
+    p_swu.add_argument("--data-dir", type=Path, default=Path("../data"))
+
     args = parser.parse_args(argv)
+
+    if args.command == "swu-network":
+        url = os.environ.get("SWU_GTFS_URL", "").strip()
+        if not url.startswith("https://"):
+            parser.error("Set SWU_GTFS_URL to the HTTPS download URL of the official SWU GTFS ZIP.")
+        updated = write_swu_network(url, args.data_dir)
+        print("[SWU GTFS] Network updated." if updated else "[SWU GTFS] Network unchanged.")
+        return 0
 
     if args.command == "harvest":
         bundle = asyncio.run(harvest_live_bundle())

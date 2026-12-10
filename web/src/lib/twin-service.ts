@@ -1,7 +1,8 @@
 import { computeStressIndex } from '@/lib/analytics/stress-index';
+import { fetchNinaAlerts } from '@/lib/feeds/nina';
 import { fetchParkingFeeds } from '@/lib/feeds/parking';
 import { loadRegionalRoadworks } from '@/lib/feeds/roadworks';
-import { fetchSwuTransitFeed } from '@/lib/feeds/swu';
+import { fetchParkAndRideDepartures, fetchSwuTransitFeed, readSwuNetwork2027, readSwuParkAndRideSites } from '@/lib/feeds/swu';
 import {
   fetchAirQuality,
   fetchAutobahnIncidents,
@@ -50,6 +51,7 @@ export async function getLiveTwinSnapshot(options?: {
     return state.snapshot;
   }
 
+  const swuParkAndRide = readSwuParkAndRideSites();
   const [
     parkingRes,
     transitRes,
@@ -60,6 +62,9 @@ export async function getLiveTwinSnapshot(options?: {
     autobahnRes,
     roadworksRes,
     archive,
+    swuNetwork2027,
+    swuParkAndRideDepartures,
+    nina,
   ] = await Promise.all([
     fetchParkingFeeds(now),
     fetchSwuTransitFeed(),
@@ -70,6 +75,9 @@ export async function getLiveTwinSnapshot(options?: {
     fetchAutobahnIncidents(),
     loadRegionalRoadworks(),
     readArchiveSummary(),
+    readSwuNetwork2027(now),
+    fetchParkAndRideDepartures(swuParkAndRide),
+    fetchNinaAlerts(now),
   ]);
 
   const enrichedParking: ParkingFacility[] = parkingRes.facilities.map((f) => {
@@ -123,8 +131,13 @@ export async function getLiveTwinSnapshot(options?: {
       staleCount,
     },
     transit: transitRes.summary,
+    swuNetwork2027,
+    swuParkAndRide,
+    swuParkAndRideDepartures,
     autobahn: autobahnRes.incidents,
     roadworks: roadworksRes.roadworks,
+    ninaAlerts: nina.alerts,
+    quickAlerts: nina.alerts.map(({ id, headline }) => ({ id, kind: 'nina', title: headline })),
     floodGauges: floodRes.gauges,
     datenhub: datenhubRes.sensors,
     airQuality: airRes.airQuality,
@@ -134,6 +147,7 @@ export async function getLiveTwinSnapshot(options?: {
       ...parkingRes.feeds,
       transitRes.feed,
       roadworksRes.feed,
+      nina.feed,
       floodRes.feed,
       datenhubRes.feed,
       airRes.feed,

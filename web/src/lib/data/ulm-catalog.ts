@@ -466,3 +466,33 @@ export function buildGoogleMapsDirectionsUrl(
   }
   return `https://www.google.com/maps/dir/?${params.toString()}`;
 }
+
+export const SWU_NETWORK_2027_START = '2027-01-01';
+
+export const SWU_PARK_AND_RIDE_2027 = [
+  { id: 'science-park-ii', name: 'P+R Science Park II', line: '2' },
+  { id: 'kuhberg-schulzentrum', name: 'P+R Kuhberg Schulzentrum', line: '2' },
+  { id: 'donauhalle-stockmahd', name: 'P+R Donauhalle / Stockmahd', line: '1' },
+] as const;
+
+export const FREE_SATURDAY_2027_LABEL = 'Heute kostenlos Bus & Bahn fahren (Waben 10/20)';
+
+const berlinDate = new Intl.DateTimeFormat('sv-SE', {
+  timeZone: 'Europe/Berlin',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+
+export function getBerlinDate(date: Date): string {
+  return berlinDate.format(date);
+}
+
+const freeSaturdays2027 = new Set([
+  '2027-01-02', '2027-01-09', '2027-01-16', '2027-01-23', '2027-01-30',
+  '2027-02-06', '2027-02-13', '2027-02-20', '2027-02-27',
+]);
+
+export function isFreeSaturday2027(date: Date): boolean {
+  return Number.isFinite(date.getTime()) && freeSaturdays2027.has(getBerlinDate(date));
+}
