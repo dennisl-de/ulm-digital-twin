@@ -32,6 +32,7 @@ export interface RoadworkFeature {
   title: string;
   description: string;
   severity: 'closure' | 'restriction';
+  isMajorBottleneck?: boolean;
   startDate: string | null;
   endDate: string | null;
   lat: number;
@@ -396,6 +397,12 @@ export interface ArchiveSummary {
   }[];
 }
 
+export interface QuickDecisionAlert {
+  id: string;
+  kind: 'nina' | 'road' | 'event';
+  title: string;
+}
+
 export interface TwinSnapshot {
   generatedAtIso: string;
   parking: ParkingFacility[];
@@ -413,6 +420,8 @@ export interface TwinSnapshot {
   transit: TransitSummary;
   autobahn: AutobahnIncident[];
   roadworks: RoadworkFeature[];
+  /** Active NINA warnings and major events, when their feeds are connected. */
+  quickAlerts?: Array<QuickDecisionAlert & { kind: 'nina' | 'event' }>;
   floodGauges: FloodGauge[];
   datenhub: DatenhubSensors;
   airQuality: AirQualitySummary;

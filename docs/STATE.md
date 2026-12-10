@@ -5,6 +5,7 @@
 - **Last Updated:** 2026-12-10
 
 ## Completed
+- **2027 Roadmap / Task 1.2:** Show the city stress score, a parking or SWU recommendation, and up to three urgent disruptions above the 3D map. P+R, NINA and event coverage depends on the available sources.
 - **2027 Roadmap / Task 1.1:** Split the dashboard and 3D map into focused components and hooks, added regional map bounds, and linked the existing archive view at `/zahlen`.
 - **M1 / v1:** `collector/` (*UlmMining* Zstd Parquet + 15-min GitHub Actions cron) + `web/` (MapLibre GL 3D Twin, 4 lenses, SWU Bus Delay Radar, 13 Ulm live + 5 Neu-Ulm parking facilities).
 - **M2 / Task 001 (Animated A→B Street Routing):** `/api/route` via HeiGIT OpenRouteService (`api.heigit.org/openrouteservice`, `ORS_API_KEY`) with OSRM zero-key fallback, `DestinationPicker` (free Nominatim search, map click, Start↔Ziel swap, presets), Auto/Rad/Fuß + optional `via Parkhaus`, and fast **750 ms** ease-out animated glow-line draw on the 3D map.

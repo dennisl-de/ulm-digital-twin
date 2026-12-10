@@ -602,11 +602,8 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             pickMode={pickMode}
             openMobilePanel={openMobilePanel}
             dark={dark}
-            lens={lens}
             snapshot={snapshot}
-            totalRoadworkCount={totalRoadworkCount}
-            liveFeedCount={liveFeedCount}
-            eligibleFeeds={eligibleFeeds}
+            rankedParking={rankedParking}
           />
         </section>
       </main>

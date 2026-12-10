@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildMobilityRecommendation,
+  buildQuickDecision,
   computeStressIndex,
   rankParkingForDestination,
 } from '@/lib/analytics/stress-index';
@@ -13,6 +14,7 @@ import type {
   NearestStopResult,
   OriginPoint,
   ParkingFacility,
+  RoadworkFeature,
   TransitSummary,
   WeatherSnapshot,
 } from '@/lib/types';
@@ -232,5 +234,118 @@ describe('rankParkingForDestination & origin recommendation', () => {
     );
     expect(rec.estimatedCarMinutes).not.toBeNull();
     expect(rec.estimatedTransitMinutes).not.toBeNull();
+  });
+});
+
+describe('buildQuickDecision', () => {
+  const generatedAtIso = '2026-12-10T12:00:00Z';
+  const emptyTransit = makeTransit({ totalDepartures: 0 });
+  const garage = makeGarage({ vacant: 5 });
+  const parkAndRide = makeGarage({
+    id: 'pr',
+    name: 'P+R Beispiel',
+    type: 'park_and_ride',
+    vacant: 50,
+  });
+  const departure = {
+    routeName: '2',
+    category: 'tram' as const,
+    direction: 'Innenstadt',
+    platform: 'A',
+    countdownSec: 240,
+    deviationSec: 0,
+    scheduledIso: '2026-12-10T12:04:00Z',
+    actualIso: '2026-12-10T12:04:00Z',
+    vehicleNumber: null,
+  };
+  const transit = makeTransit({
+    hubs: [{
+      stopNumber: parkAndRide.nearestStopNumber,
+      stopCode: 'TEST',
+      name: 'Beispielhaltestelle',
+      city: 'ulm',
+      lat: parkAndRide.lat,
+      lon: parkAndRide.lon,
+      departures: [departure],
+      avgDelaySec: 0,
+      busAvgDelaySec: null,
+      busTrafficState: 'frei',
+      maxDelaySec: 0,
+      punctualPct: 100,
+      delayedCount: 0,
+      updatedAtIso: generatedAtIso,
+    }],
+  });
+
+  function decide(
+    facilities: ParkingFacility[],
+    transitSummary = emptyTransit,
+    overrides: Partial<Parameters<typeof buildQuickDecision>[0]> = {}
+  ) {
+    return buildQuickDecision({
+      generatedAtIso,
+      stressIndex: computeStressIndex(facilities, transitSummary, null),
+      transit: transitSummary,
+      roadworks: [],
+      autobahn: [],
+      ...overrides,
+    }, rankParkingForDestination(facilities, 'muenster'));
+  }
+
+  it('recommends a garage with fresh spaces when pressure is low', () => {
+    const open = makeGarage({ name: 'Fischerviertel', vacant: 350 });
+    expect(decide([open, parkAndRide], transit).recommendation)
+      .toBe('Fischerviertel · 350 freie Plätze');
+  });
+
+  it('prefers connected P+R when pressure is high', () => {
+    expect(decide([garage, parkAndRide], transit).recommendation)
+      .toBe('P+R Beispiel (50 frei) · Linie 2 ab Beispielhaltestelle');
+  });
+
+  it('labels static P+R capacity as unknown occupancy', () => {
+    const staticSite = makeGarage({
+      id: 'pr-static',
+      type: 'park_and_ride',
+      name: 'Park & Ride Beispiel',
+      hasRealtime: false,
+    });
+    expect(decide([garage, staticSite], transit).recommendation)
+      .toContain('Belegung unbekannt');
+  });
+
+  it('ignores stale spaces and does not infer a transit connection from the parking type', () => {
+    const mislabeled = { ...parkAndRide, name: 'Pkw-Parkplatz', isStale: true };
+    const staleGarage = { ...garage, isStale: true };
+    expect(decide([staleGarage, mislabeled], transit).recommendation).toBe('SWU-Abfahrten prüfen');
+    expect(decide([garage, { ...mislabeled, isStale: false }], transit).recommendation)
+      .toBe('Hoher Parkdruck in Ulm · SWU prüfen');
+    const remoteHub = { ...transit.hubs[0], lat: parkAndRide.lat + 0.02 };
+    expect(decide([garage, parkAndRide], makeTransit({ hubs: [remoteHub] })).recommendation)
+      .toBe('Hoher Parkdruck in Ulm · SWU prüfen');
+    expect(decide([staleGarage]).recommendation)
+      .toBe('Keine bestätigten freien Plätze oder SWU-Abfahrten');
+  });
+
+  it('sorts NINA, active major road disruptions and events, keeping only three', () => {
+    const closure: RoadworkFeature = {
+      id: 'active', source: 'test', road: 'B10', title: 'Vollsperrung', description: '',
+      severity: 'closure', startDate: '2026-12-10T10:00:00Z', endDate: null,
+      lat: 48.39, lon: 9.99, geometry: { type: 'Point', coordinates: [9.99, 48.39] },
+    };
+    const result = decide([], emptyTransit, {
+      roadworks: [
+        closure,
+        { ...closure, id: 'future', startDate: '2026-12-11T10:00:00Z' },
+        { ...closure, id: 'past', endDate: '2026-12-10T11:00:00Z' },
+        { ...closure, id: 'minor', severity: 'restriction' },
+      ],
+      quickAlerts: [
+        { id: 'event1', kind: 'event', title: 'Großevent' },
+        { id: 'nina1', kind: 'nina', title: 'Amtliche Warnung' },
+        { id: 'event2', kind: 'event', title: 'Zweites Event' },
+      ],
+    });
+    expect(result.alerts.map((alert) => alert.id)).toEqual(['nina1', 'active', 'event1']);
   });
 });

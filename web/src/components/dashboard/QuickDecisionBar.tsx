@@ -1,154 +1,82 @@
-import type { TwinLens, TwinSnapshot } from '@/lib/types';
 import { ChevronUp } from 'lucide-react';
+import { buildQuickDecision } from '@/lib/analytics/stress-index';
+import type { QuickDecisionAlert, RankedParking, StressLevel, TwinSnapshot } from '@/lib/types';
+
+const stressStyle: Record<StressLevel, { label: string; color: string }> = {
+  entspannt: { label: 'Entspannt', color: 'bg-emerald-100 text-emerald-900' },
+  belebt: { label: 'Belebt', color: 'bg-yellow-100 text-yellow-950' },
+  angespannt: { label: 'Angespannt', color: 'bg-orange-100 text-orange-950' },
+  peak: { label: 'Hochlast', color: 'bg-red-100 text-red-950' },
+};
+
+const alertLabel: Record<QuickDecisionAlert['kind'], string> = {
+  nina: 'Warnung',
+  road: 'Verkehr',
+  event: 'Großevent',
+};
 
 export function QuickDecisionBar({
   mobileView,
   pickMode,
   openMobilePanel,
   dark,
-  lens,
   snapshot,
-  totalRoadworkCount,
-  liveFeedCount,
-  eligibleFeeds,
+  rankedParking,
 }: {
-  mobileView: "map" | "panel";
-  pickMode: "origin" | "destination" | null;
+  mobileView: 'map' | 'panel';
+  pickMode: 'origin' | 'destination' | null;
   openMobilePanel: (source: string) => void;
   dark: boolean;
-  lens: TwinLens;
   snapshot: TwinSnapshot;
-  totalRoadworkCount: number;
-  liveFeedCount: number;
-  eligibleFeeds: number;
+  rankedParking: RankedParking[];
 }) {
+  if (pickMode) return null;
+
+  const { recommendation, alerts } = buildQuickDecision(snapshot, rankedParking);
+  const { stressIndex } = snapshot;
+  const stress = stressIndex.confidence === 'unavailable'
+    ? { label: 'Unbekannt', color: 'bg-slate-200 text-slate-900' }
+    : stressStyle[stressIndex.level];
+
   return (
-    <>
-    {mobileView === 'map' && !pickMode && (
-      <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex justify-center lg:hidden">
+    <aside
+      aria-label="Aktuelle Lage und Mobilitätsempfehlung"
+      className={`${mobileView === 'panel' ? 'hidden lg:block' : ''} absolute inset-x-3 bottom-3 z-10 max-h-[25dvh] overflow-y-auto rounded-2xl border px-3 py-2 text-xs shadow-lg backdrop-blur-md lg:top-16 lg:right-auto lg:bottom-auto lg:left-3 lg:max-h-none lg:w-[min(22rem,calc(100%-5rem))] ${
+        dark ? 'border-slate-700 bg-slate-950/90 text-slate-100' : 'border-slate-200 bg-white/90 text-slate-900'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold">
+          Stadtstress{' '}
+          <span className={`inline-flex rounded-full px-2 py-0.5 tabular-nums ${stress.color}`}>
+            {stressIndex.confidence === 'unavailable' ? stress.label : `${stressIndex.score}/100 · ${stress.label}`}
+          </span>
+        </p>
         <button
           type="button"
           onClick={() => openMobilePanel('dock')}
-          className={`pointer-events-auto flex w-full max-w-md items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-left shadow-[0_12px_36px_rgba(15,23,42,0.22)] backdrop-blur-md transition active:scale-[0.985] ${
-            dark
-              ? 'border-slate-700/90 bg-slate-950/90 text-slate-100'
-              : 'border-[#dce4e6] bg-white/95 text-[#142024]'
-          }`}
+          className="inline-flex items-center gap-1 rounded-lg bg-[#0f6258] px-2 py-1 font-semibold text-white lg:hidden"
         >
-          {/* Compact Live Glance */}
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="relative flex h-2.5 w-2.5 shrink-0">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[#1fa95c]" />
-            </span>
-
-            {lens === 'mobility' && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
-                <span className="inline-flex items-center gap-1 font-bold tabular-nums">
-                  <span
-                    className={
-                      snapshot.stressIndex.score >= 70
-                        ? 'text-rose-500'
-                        : snapshot.stressIndex.score >= 45
-                          ? 'text-amber-500'
-                          : 'text-[#148a5b]'
-                    }
-                  >
-                    Stress {snapshot.stressIndex.score}
-                  </span>
-                </span>
-                <span
-                  className={dark ? 'text-slate-600' : 'text-slate-300'}
-                >
-                  ·
-                </span>
-                <span className="truncate font-semibold tabular-nums">
-                  {snapshot.parkingTotals.totalVacant.toLocaleString(
-                    'de-DE'
-                  )}{' '}
-                  Plätze frei
-                </span>
-                {totalRoadworkCount > 0 && (
-                  <>
-                    <span
-                      className={`hidden sm:inline ${dark ? 'text-slate-600' : 'text-slate-300'}`}
-                    >
-                      ·
-                    </span>
-                    <span
-                      className={`hidden text-[11px] font-medium sm:inline ${dark ? 'text-slate-400' : 'text-[#64737b]'}`}
-                    >
-                      {totalRoadworkCount} Baustellen
-                    </span>
-                  </>
-                )}
-              </div>
-            )}
-
-            {lens === 'water' && (
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="font-bold">
-                  {snapshot.floodGauges.length} Pegel
-                </span>
-                <span
-                  className={dark ? 'text-slate-600' : 'text-slate-300'}
-                >
-                  ·
-                </span>
-                <span className="truncate font-medium">
-                  {snapshot.datenhub.waterTempC !== null
-                    ? `Donau ${snapshot.datenhub.waterTempC.toFixed(1)} °C`
-                    : (snapshot.floodGauges[0]?.stateClassName ??
-                      'Donau Live')}
-                </span>
-              </div>
-            )}
-
-            {lens === 'climate' && (
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="font-bold tabular-nums">
-                  {snapshot.weather
-                    ? `${Math.round(snapshot.weather.temperatureC)} °C`
-                    : 'Klima'}
-                </span>
-                <span
-                  className={dark ? 'text-slate-600' : 'text-slate-300'}
-                >
-                  ·
-                </span>
-                <span className="truncate font-medium">
-                  Luft: {snapshot.airQuality.aqiLabelDe}
-                </span>
-              </div>
-            )}
-
-            {lens === 'mining' && (
-              <div className="flex min-w-0 items-center gap-2 text-xs">
-                <span className="font-bold tabular-nums">
-                  UlmMining
-                </span>
-                <span
-                  className={dark ? 'text-slate-600' : 'text-slate-300'}
-                >
-                  ·
-                </span>
-                <span className="truncate font-medium tabular-nums">
-                  {snapshot.archive
-                    ? `${snapshot.archive.archiveStats.totalSnapshots.toLocaleString('de-DE')} Snapshots`
-                    : `${liveFeedCount}/${eligibleFeeds} Feeds live`}
-                </span>
-              </div>
-            )}
-          </div>
-
-          {/* Inviting CTA Pill */}
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-[#0f6258] px-3 py-1.5 text-xs font-bold text-white shadow-sm ring-2 ring-teal-500/20">
-            <span>Daten</span>
-            <ChevronUp className="h-3.5 w-3.5 animate-bounce" />
-          </span>
+          Daten <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
         </button>
       </div>
-    )}
-    </>
+      <p className="mt-1 break-words"><span className="font-semibold">Tipp:</span> {recommendation}</p>
+      {alerts.length > 0 ? (
+        <ol aria-label="Akute Störungen" className="mt-1 space-y-0.5">
+          {alerts.map((alert) => (
+            <li
+              key={`${alert.kind}:${alert.id}`}
+              title={alert.title}
+              className="truncate"
+            >
+              <span className="font-semibold">{alertLabel[alert.kind]}: </span>
+              {alert.title}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-1">Keine akuten Meldungen in den verfügbaren Daten.</p>
+      )}
+    </aside>
   );
 }
