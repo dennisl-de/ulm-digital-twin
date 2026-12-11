@@ -46,6 +46,7 @@ export function WaterLensPanel({
   onFlyTo: (lat: number, lon: number, zoom?: number) => void;
 }) {
   const dark = theme === 'dark';
+  const hasWarnings = snapshot.floodGauges.length > 0;
   const maxClass = snapshot.floodGauges.reduce((m, g) => Math.max(m, g.lhpClass), 0);
   const hndOnly = snapshot.hndGauges?.filter((reading) => !snapshot.floodGauges.some(
     (gauge) => gauge.name.trim().toLowerCase() === reading.name.toLowerCase()
@@ -56,7 +57,11 @@ export function WaterLensPanel({
     <div className="space-y-3.5 pb-4">
       <section
         className={`rounded-2xl border p-4 ${
-          maxClass === 0
+          !hasWarnings
+            ? dark
+              ? 'border-slate-700 bg-slate-900 text-slate-100'
+              : 'border-slate-200 bg-white text-slate-900'
+            : maxClass === 0
             ? dark
               ? 'border-teal-500/30 bg-teal-950/35 text-teal-100'
               : 'border-[#cde6e1] bg-[#ebf6f4] text-[#113d37]'
@@ -79,13 +84,15 @@ export function WaterLensPanel({
               dark ? 'bg-black/25' : 'bg-white/80 text-[#0f6258]'
             }`}
           >
-            Stufe {maxClass} / 4
+            {hasWarnings ? `Stufe ${maxClass} / 4` : 'Keine Meldedaten'}
           </span>
         </div>
         <h2 className="mt-2 text-[15px] font-bold">
-          {maxClass === 0
-            ? 'Keine aktive Hochwasser-Meldestufe'
-            : `Achtung: Meldestufe ${maxClass} an mindestens einem Regionalpegel`}
+          {!hasWarnings
+            ? 'Hochwasser-Meldestufen derzeit nicht verfügbar'
+            : maxClass === 0
+              ? 'Keine aktive Hochwasser-Meldestufe'
+              : `Achtung: Meldestufe ${maxClass} an mindestens einem Regionalpegel`}
         </h2>
         <p className="mt-1 text-xs leading-relaxed opacity-80">
           Offizielle Live-Daten des Länderübergreifenden Hochwasserportals (Bayern &amp; BW) +
