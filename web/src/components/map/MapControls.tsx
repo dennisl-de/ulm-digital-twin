@@ -170,6 +170,11 @@ export function MapControls({
                   badge: `${snapshot.parking.length}`,
                 },
                 {
+                  key: 'evChargers',
+                  label: 'E-Ladesäulen',
+                  badge: snapshot.evChargers ? `${snapshot.evChargers.totalLocations}` : '–',
+                },
+                {
                   key: 'baustellen',
                   label: 'Baustellen (BEMaS BW)',
                   badge: `${snapshot.roadworks.length}`,

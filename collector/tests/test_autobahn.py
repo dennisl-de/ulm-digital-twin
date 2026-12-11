@@ -9,15 +9,12 @@ def element(identifier, lat="48.40", lon="10.02", **fields):
     return {"identifier": identifier, "coordinate": {"lat": lat, "long": lon}, **fields}
 
 
-def test_only_regional_coordinates_and_https_webcams():
-    data = {"webcam": [
-        element("valid", imageurl="https://verkehr.autobahn.de/example.jpg"),
-        element("far", lat="48.56", imageurl="https://verkehr.autobahn.de/example.jpg"),
-        element("unsafe", imageurl="http://verkehr.autobahn.de/example.jpg"),
-        element("blocked", isBlocked="true", imageurl="https://verkehr.autobahn.de/example.jpg"),
-        element("absent", lat=None),
+def test_only_regional_incident_coordinates():
+    data = {"warning": [
+        element("valid"), element("far", lat="48.56"), element("absent", lat=None),
     ]}
-    assert [row["id"] for row in parse_autobahn(data, "A7", "webcam")] == ["A7-webcam-valid"]
+    rows = parse_autobahn(data, "A7", "warning")
+    assert [row["id"] for row in rows] == ["A7-warning-valid"]
 
 
 def test_partial_feed_writes_snapshot_and_deduplicates_same_hour(tmp_path):
@@ -26,6 +23,7 @@ def test_partial_feed_writes_snapshot_and_deduplicates_same_hour(tmp_path):
     from datetime import UTC, datetime
 
     def serve(request):
+        assert request.url.path.rsplit("/", 1)[-1] in {"warning", "roadworks"}
         if request.url.path.endswith("/warning"):
             return httpx.Response(200, json={"warning": [element("warning")]})
         return httpx.Response(503)

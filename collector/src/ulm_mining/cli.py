@@ -7,12 +7,40 @@ import asyncio
 import json
 import os
 import sys
+from collections.abc import Awaitable, Callable
+from datetime import datetime
 from pathlib import Path
 
+from ulm_mining.bike_counters import write_bike_counters
+from ulm_mining.ev_chargers import write_ev_chargers
+from ulm_mining.events import write_city_events
 from ulm_mining.fetchers import harvest_live_bundle
+from ulm_mining.gauges_hnd import write_gauges_hnd
 from ulm_mining.regional import harvest_region
+from ulm_mining.sharing import write_sharing
 from ulm_mining.storage import build_archive_summary, write_harvest_bundle
 from ulm_mining.swu_gtfs import SWU_GTFS_URL, write_swu_network
+
+
+async def _write_detail_snapshots(data_dir: Path, now: datetime) -> list[bool]:
+    async def write(
+        filename: str, writer: Callable[[Path, datetime], Awaitable[int]],
+    ) -> bool:
+        try:
+            count = await writer(data_dir, now)
+        except Exception as exc:  # noqa: BLE001 - feeds fail independently
+            print(f"[WARN] {filename}: {type(exc).__name__} (non-fatal)", file=sys.stderr)
+            return False
+        print(f"[OK] {filename}: {count}")
+        return True
+
+    return await asyncio.gather(
+        write("gauges-hnd.json", write_gauges_hnd),
+        write("ev-chargers.json", write_ev_chargers),
+        write("sharing.json", write_sharing),
+        write("events.json", write_city_events),
+        write("bike-counters.json", write_bike_counters),
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -66,7 +94,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         region_status = asyncio.run(harvest_region(args.data_dir, bundle.snapshot_ts_utc))
         print(f"[REGION] {region_status}")
-        if all(v == "error" for v in bundle.feed_status.values()) and not any(region_status.values()):
+        details = asyncio.run(_write_detail_snapshots(args.data_dir, bundle.snapshot_ts_utc))
+        if (all(v == "error" for v in bundle.feed_status.values())
+                and not any(region_status.values()) and not any(details)):
             print("[ERROR] All feeds failed during harvest.", file=sys.stderr)
             return 1
         return 0

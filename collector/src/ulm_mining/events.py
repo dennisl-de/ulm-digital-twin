@@ -8,8 +8,9 @@ import json
 import logging
 import os
 import re
+import xml.etree.ElementTree as ET
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Literal
@@ -21,6 +22,7 @@ import httpx
 import pyarrow as pa
 from pydantic import AwareDatetime, BaseModel, ValidationError, model_validator
 
+from ulm_mining.regional_snapshot import detail_client
 from ulm_mining.stage2_storage import archive_rows, write_snapshot
 
 logger = logging.getLogger(__name__)
@@ -208,8 +210,111 @@ async def collect_events(client: httpx.AsyncClient, data_dir: Path, now: datetim
                 for event in current if event.start_iso.astimezone(BERLIN).strftime("%Y-%m") == period]
         archive_rows(data_dir, "events", datetime.strptime(period, "%Y-%m"), rows,
                      SCHEMA, ("event_date", "id"))
-    write_snapshot(data_dir / "events.json", {"generatedAtIso": now.isoformat(),
+    write_snapshot(data_dir / "venue-events.json", {"generatedAtIso": now.isoformat(),
                    "events": [event.model_dump(mode="json") for event in current],
                    "sources": {venue.venue_id: part is not None
                                for venue, part in zip(venues, parts, strict=True)}})
     return True
+
+
+RSS_URL = (
+    "https://veranstaltungen.ulm.de/leoonline/portals/ulm/veranstaltungen/"
+    "templates/rss_events.groovy?data_source=evt_rssfeed_ulm_events"
+)
+RSS_EVENT_URL = re.compile(
+    r"https://veranstaltungen\.ulm\.de/leoonline/portals/ulm/veranstaltungen/id/\d+/"
+)
+BARE_AMPERSAND = re.compile(r"&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-fA-F]+;)")
+MAJOR_VENUES = re.compile(
+    r"ratiopharm arena|arena neu-ulm|\bccu\b|congress centrum|messe ulm|donauhalle|"
+    r"münsterplatz|glacis-galerie|glacis|donaustadion|eissportanlage|wiley",
+    re.IGNORECASE,
+)
+PERSON_ATTRIBUTION = re.compile(
+    r"\b(?:mit|von|bei|leitung|referent(?:in)?|moderation|kontakt)\s*[:–-]?\s+"
+    r"(?:[A-ZÄÖÜ][a-zäöüß-]+\s+){1,2}[A-ZÄÖÜ][a-zäöüß-]+\b"
+    r"|\b(?:Herr|Frau|Dr\.|Prof\.)\s+[A-ZÄÖÜ]",
+)
+
+PERSON_NAME = re.compile(
+    r"(?:[A-ZÄÖÜ][a-zäöüß-]{1,}(?:[ -][A-ZÄÖÜ][a-zäöüß-]{1,}){1,2})"
+)
+
+
+class CityEvent(BaseModel):
+    id: str
+    title: str
+    startDate: AwareDatetime | date | None
+    venue: str
+    sourceUrl: str
+    isMajorTrafficEvent: bool
+    trafficHint: str | None
+
+
+class EventSnapshot(BaseModel):
+    updatedAt: AwareDatetime
+    events: list[CityEvent]
+
+
+def _event_start(appointment: ET.Element) -> datetime | date | None:
+    try:
+        day = date(
+            int(appointment.findtext("jahr", "")),
+            int(appointment.findtext("monat", "")),
+            int(appointment.findtext("tag", "")),
+        )
+    except ValueError:
+        return None
+    clock = appointment.findtext("uhrzeit", "").strip()
+    try:
+        return datetime.combine(day, time.fromisoformat(clock), BERLIN) if clock else day
+    except ValueError:
+        return day
+
+
+def parse_city_events(xml: str, now: datetime) -> list[CityEvent]:
+    # The calendar emits literal ampersands in XML text such as category names.
+    root = ET.fromstring(BARE_AMPERSAND.sub("&amp;", xml.lstrip("\ufeff \t\r\n")))
+    channel = root.find("channel")
+    if root.tag != "rss" or channel is None:
+        raise ValueError("Expected an RSS channel")
+    events: dict[str, CityEvent] = {}
+    local_today = now.astimezone(BERLIN).date()
+    for item in channel.findall("item"):
+        link = item.findtext("link", "").strip()
+        title = " ".join(item.findtext("title", "").split())
+        venue = " ".join(item.findtext("description/staette/bezeichnung", "").split())
+        if not RSS_EVENT_URL.fullmatch(link) or not title or len(title) > 180 or len(venue) > 100:
+            continue
+        organizer = " ".join(item.findtext("description/veranstalter/bezeichnung", "").split())
+        public_fields = f"{title} {venue}"
+        if (CONTACT.search(public_fields) or PERSON_ATTRIBUTION.search(public_fields)
+                or PERSON_NAME.fullmatch(organizer) and organizer.casefold() in public_fields.casefold()):
+            continue
+        major = MAJOR_VENUES.search(f"{title} {venue}")
+        for appointment in item.findall("description/termin") or [ET.Element("termin")]:
+            start = _event_start(appointment)
+            if (isinstance(start, datetime) and start < now
+                    or type(start) is date and start < local_today):
+                continue
+            event_id = hashlib.sha256(f"{title}\n{start}\n{link}".encode()).hexdigest()[:20]
+            hint_location = venue or (major[0] if major else "")
+            events[event_id] = CityEvent(
+                id=event_id, title=title, startDate=start, venue=venue, sourceUrl=link,
+                isMajorTrafficEvent=major is not None,
+                trafficHint=f"Erhöhtes Verkehrs- und Parkaufkommen rund um {hint_location} erwartet."
+                if major else None,
+            )
+    return sorted(events.values(), key=lambda event: (
+        not event.isMajorTrafficEvent, event.startDate is None,
+        event.startDate.isoformat() if event.startDate else "", event.id,
+    ))[:40]
+
+
+async def write_city_events(data_dir: Path, now: datetime) -> int:
+    async with detail_client() as client:
+        response = await client.get(RSS_URL)
+        response.raise_for_status()
+    snapshot = EventSnapshot(updatedAt=now, events=parse_city_events(response.text, now))
+    write_snapshot(data_dir / "events.json", snapshot.model_dump(mode="json"))
+    return len(snapshot.events)

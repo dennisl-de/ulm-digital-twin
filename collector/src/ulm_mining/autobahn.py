@@ -1,4 +1,4 @@
-"""Regional A7/A8 incidents and public webcam metadata."""
+"""Regional A7/A8 roadworks and warnings."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ import logging
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
-from urllib.parse import urlsplit
 
 import httpx
 import pyarrow as pa
@@ -18,7 +17,7 @@ from ulm_mining.stage2_storage import SAMPLE, archive_rows, write_snapshot
 logger = logging.getLogger(__name__)
 BASE = "https://verkehr.autobahn.de/o/autobahn"
 Road = Literal["A7", "A8"]
-Service = Literal["roadworks", "warning", "webcam"]
+Service = Literal["roadworks", "warning"]
 
 
 class Coordinates(BaseModel):
@@ -31,8 +30,6 @@ class AutobahnItem(BaseModel):
     coordinate: Coordinates
     title: str = ""
     subtitle: str = ""
-    imageurl: str | None = None
-    isBlocked: str | bool | None = None
 
 
 def parse_autobahn(payload: object, road: Road, service: Service) -> list[dict]:
@@ -51,13 +48,6 @@ def parse_autobahn(payload: object, road: Road, service: Service) -> list[dict]:
         record = {"id": f"{road}-{kind}-{item.identifier}", "road": road, "kind": kind,
                   "title": item.title.strip() or road, "subtitle": item.subtitle.strip(),
                   "lat": lat, "lon": lon}
-        if kind == "webcam":
-            image = urlsplit(item.imageurl or "")
-            if image.scheme != "https" or not image.hostname or image.username or image.password:
-                continue
-            if item.isBlocked is True or str(item.isBlocked).lower() == "true":
-                continue
-            record["imageUrl"] = item.imageurl
         result.append(record)
     return result
 
@@ -77,14 +67,15 @@ async def collect_autobahn(client: httpx.AsyncClient, data_dir: Path, now: datet
             return None
 
     parts = await asyncio.gather(*(load(road, service) for road in ("A7", "A8")
-                                   for service in ("roadworks", "warning", "webcam")))
+                                   for service in ("roadworks", "warning")))
     if all(part is None for part in parts):
         return False
 
     items = list({item["id"]: item for part in parts if part is not None for item in part}.values())
     archive_rows(data_dir, "autobahn", now,
-                 [dict(item, snapshot_ts_utc=now) for item in items if item["kind"] != "webcam"],
+                 [dict(item, snapshot_ts_utc=now) for item in items],
                  AUTOBAHN_SCHEMA, ("snapshot_ts_utc", "id"))
     write_snapshot(data_dir / "autobahn.json", {"generatedAtIso": now.isoformat(),
-                   "successfulFeeds": sum(part is not None for part in parts), "items": items})
+                   "successfulFeeds": sum(part is not None for part in parts),
+                   "completeIncidents": all(part is not None for part in parts), "items": items})
     return True

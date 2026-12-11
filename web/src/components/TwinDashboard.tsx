@@ -470,8 +470,9 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           setMobilitySubTab={setMobilitySubTab}
           mobilitySubTab={mobilitySubTab}
         >
-          {(lens !== 'mobility' || mobilitySubTab === 'roads') && (
-            <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase} />
+          {(lens !== 'mobility' || mobilitySubTab === 'roads' || mobilitySubTab === 'pulse') && (
+            <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase}
+              showRoads={mobilitySubTab === 'roads'} />
           )}
           {lens === 'mobility' && mobilitySubTab === 'pulse' && (
             <MobilityPulse

@@ -2,6 +2,7 @@ import { applyEventImpact, computeStressIndex, getTrafficEvents } from '@/lib/an
 import { fetchNinaAlerts } from '@/lib/feeds/nina';
 import { fetchParkingFeeds } from '@/lib/feeds/parking';
 import { readRegionalSnapshots } from '@/lib/feeds/regional';
+import { loadRegionalDetailSnapshots, mergeHndGauges } from '@/lib/feeds/regional-snapshots';
 import { loadRegionalRoadworks } from '@/lib/feeds/roadworks';
 import { fetchParkAndRideDepartures, fetchSwuTransitFeed, readSwuNetwork2027, readSwuParkAndRideSites } from '@/lib/feeds/swu';
 import {
@@ -67,6 +68,7 @@ export async function getLiveTwinSnapshot(options?: {
     swuParkAndRideDepartures,
     nina,
     regional,
+    details,
   ] = await Promise.all([
     fetchParkingFeeds(now),
     fetchSwuTransitFeed(),
@@ -81,6 +83,7 @@ export async function getLiveTwinSnapshot(options?: {
     fetchParkAndRideDepartures(swuParkAndRide),
     fetchNinaAlerts(now),
     readRegionalSnapshots(now),
+    loadRegionalDetailSnapshots(now),
   ]);
 
   const enrichedParking: ParkingFacility[] = parkingRes.facilities.map((f) => {
@@ -138,8 +141,8 @@ export async function getLiveTwinSnapshot(options?: {
     swuNetwork2027,
     swuParkAndRide,
     swuParkAndRideDepartures,
-    autobahn: regional.traffic?.successfulFeeds === 6
-      ? regional.traffic.items.filter((item) => item.kind !== 'webcam')
+    autobahn: regional.traffic && (regional.traffic.completeIncidents ?? regional.traffic.successfulFeeds === 6)
+      ? regional.traffic.items
       : autobahnRes.incidents,
     regional,
     roadworks: roadworksRes.roadworks,
@@ -150,13 +153,19 @@ export async function getLiveTwinSnapshot(options?: {
         id, kind: 'event' as const, title: `${venue_name} · ${title}`,
       })),
     ],
-    floodGauges: floodRes.gauges,
+    floodGauges: mergeHndGauges(floodRes.gauges, details.hndGauges),
+    hndGauges: details.hndGauges,
+    evChargers: details.evChargers,
+    sharing: details.sharing,
+    cityEvents: details.cityEvents,
+    bikeCounters: details.bikeCounters,
     datenhub: datenhubRes.sensors,
     airQuality: airRes.airQuality,
     weather: weatherRes.weather,
     stressIndex,
     feeds: [
       ...parkingRes.feeds,
+      ...details.feeds,
       transitRes.feed,
       roadworksRes.feed,
       nina.feed,

@@ -24,7 +24,6 @@ const iconPaths = {
   swu: '<rect x="4" y="3" width="16" height="15" rx="3"/><path d="M4 10h16M7 18v3m10-3v3M8 14h.01M16 14h.01"/>',
   roadwork: '<path d="M3 9h18v6H3zM6 15v5m12-5v5M7 15l4-6m3 6 4-6"/>',
   parkAndRide: '<path d="M4 19V5h5a3 3 0 0 1 0 6H4m10 4h7m-3-3 3 3-3 3"/>',
-  webcam: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
   warning: '<path d="M12 3 2 21h20L12 3zm0 6v5m0 3h.01"/>',
   solar: '<path d="m5 7-3 12h20L19 7H5zm-1 6h16M9 7l-1 12m7-12 1 12M12 19v3"/>',
 } as const;
