@@ -13,11 +13,14 @@ const traffic = z.object({
   subtitle: z.string(),
   ...coords,
 });
-const webcam = traffic.extend({ kind: z.literal('webcam'), imageUrl: httpsUrl });
 const trafficSnapshot = z.object({
   generatedAtIso: iso,
   successfulFeeds: z.number().int().min(0).max(6),
-  items: z.array(z.union([webcam, traffic.extend({ kind: z.enum(['roadwork', 'warning']) })])),
+  completeIncidents: z.boolean().optional(),
+  items: z.preprocess(
+    (items) => Array.isArray(items) ? items.filter((item) => item?.kind !== 'webcam') : items,
+    z.array(traffic.extend({ kind: z.enum(['roadwork', 'warning']) })),
+  ),
 });
 
 const event = z.object({
@@ -85,12 +88,11 @@ const bikesClimate = z.object({
 });
 
 export type RegionalEvent = z.infer<typeof event>;
-export type AutobahnWebcam = z.infer<typeof webcam>;
 export type RegionalMobilityHub = z.infer<typeof mobilityHub>;
 
 async function readSnapshot<T>(
   name: string,
-  schema: z.ZodType<T & { generatedAtIso: string }>,
+  schema: z.ZodType<T & { generatedAtIso: string }, z.ZodTypeDef, unknown>,
   now: Date
 ): Promise<(T & { generatedAtIso: string }) | undefined> {
   const local = (directory: string) => async () => {
@@ -123,7 +125,8 @@ async function readSnapshot<T>(
 export async function readRegionalSnapshots(now: Date) {
   const [traffic, events, mobility, rivers, observations] = await Promise.all([
     readSnapshot('autobahn.json', trafficSnapshot, now),
-    readSnapshot('events.json', eventsSnapshot, now),
+    readSnapshot('venue-events.json', eventsSnapshot, now)
+      .then((events) => events ?? readSnapshot('events.json', eventsSnapshot, now)),
     readSnapshot('mobility_hubs.geojson', mobilitySnapshot, now),
     readSnapshot('river_gauges.json', riverSnapshot, now),
     readSnapshot('bikes_climate_latest.json', bikesClimate, now),

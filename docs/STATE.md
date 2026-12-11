@@ -2,9 +2,12 @@
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
 - **Current Milestone:** M2 Complete (Tasks 001–004 live on `https://ulm-digital-twin.vercel.app`)
-- **Last Updated:** 2026-12-10
+- **Last Updated:** 2026-12-11
 
 ## Completed
+- **Map dashboard:** Start with the map, a direct City-Pulse button and compact topic controls. Focus modes isolate map layers. Select pins or open a details drawer to browse locations, reports and events. Event markers require verified venue coordinates.
+- **Open Data Feeds v2:** Added five regional JSON detail snapshots, with validation in the collector and web app, and branch-first loading for Vercel Preview. The live harvest found three HND gauges, 609 OCPDB locations (413 EVSEs reported available), and 47 GBFS stations from conficars, swu2go and Flinkster. The city RSS supplied 40 event facts.
+- **Cycle counts:** The public bike-only graph for Kasernstraße (Neu-Ulm scope 32743) supplied the last seven daily readings. The Lupferbrücke legacy endpoint returned neither an ID nor a token, so Ulm is marked unavailable.
 - **2027 Roadmap / Task 1.5:** Cache and validate NINA warnings for Ulm and Neu-Ulm, surface them in the quick decision bar, and allow dismissing the official banner per session.
 - **2027 Roadmap / Task 1.4:** Add the SWU 2027 GTFS importer, P+R catalog and Berlin-time fare badge. The official SWU ZIP and stop IDs are verified. The published feed currently ends in 2026. P+R parking coordinates and capacities are pending.
 - **2027 Roadmap / Task 1.3:** Add a standalone web app manifest, Android icons and iOS home screen metadata.
@@ -18,6 +21,6 @@
 - **M2 / Polish (GoatCounter Analytics & Mobile 3D-First UX):** Lightweight cookieless GoatCounter integration (`NEXT_PUBLIC_GOATCOUNTER_CODE`), mobile starts directly on the 3D map with a compact bottom Live-Data Teaser Dock and animated slide-up Bottom-Sheet cockpit.
 
 ## Next
-- **2027 Roadmap / Stage 2:** Regional collectors and web overlays are implemented on the preview branch. Provider access, missing measurements and outstanding live checks are tracked in the roadmap.
+- **2027 Roadmap / Stage 2:** Provider access, missing measurements and outstanding live checks for regional feeds are tracked in the roadmap.
 - Set `NEXT_PUBLIC_GOATCOUNTER_CODE` in Vercel after creating the free GoatCounter site.
 - Monitor 15-min GitHub Actions `UlmMining` Parquet growth & optional custom domain / BayernInfo Neu-Ulm roadworks URL (`MOBILITHEK_BAUSTELLEN_URL`).

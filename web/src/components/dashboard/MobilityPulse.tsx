@@ -81,14 +81,14 @@ export function MobilityPulse({
   recommendation: MobilityRecommendation;
   setSelectedGarageId: Dispatch<SetStateAction<string | null>>;
   setMobileView: Dispatch<SetStateAction<"map" | "panel">>;
-  setMobilitySubTab: Dispatch<SetStateAction<MobilitySubTab>>;
+  setMobilitySubTab: (tab: MobilitySubTab) => void;
   nearestLoading: boolean;
   nearestStop: NearestStopResult | null;
   busDelayDisplay: number;
   cardBase: string;
   busyBusHubs: TransitHub[];
   setSelectedHubNumber: Dispatch<SetStateAction<number>>;
-  setLens: Dispatch<SetStateAction<TwinLens>>;
+  setLens: (lens: TwinLens) => void;
 }) {
   return (
     <div className="space-y-3.5 pb-4">

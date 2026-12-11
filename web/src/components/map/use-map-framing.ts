@@ -8,10 +8,10 @@ import type {
   FloodGauge,
   RankedParking,
   RoadworkFeature,
-  TwinLens,
 } from '@/lib/types';
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 
+import type { MapFocus } from '@/lib/map/focus';
 import type { MapFlyTarget } from './map-types';
 
 export function useMapFraming({
@@ -20,12 +20,13 @@ export function useMapFraming({
   lastFlySeqRef,
   is3D,
   roadworksRef,
+  gauges,
   onSelectGarage,
   setInspectedAutobahn,
   setInspectedRoadwork,
   setInspectedGauge,
   setInspectedAir,
-  lens,
+  focus,
   selectedGarageId,
   rankedParking,
 }: {
@@ -34,12 +35,13 @@ export function useMapFraming({
   lastFlySeqRef: RefObject<number>;
   is3D: boolean;
   roadworksRef: RefObject<RoadworkFeature[]>;
+  gauges: FloodGauge[];
   onSelectGarage: (garageId: string | null) => void;
   setInspectedAutobahn: Dispatch<SetStateAction<AutobahnIncident | null>>;
   setInspectedRoadwork: Dispatch<SetStateAction<RoadworkFeature | null>>;
   setInspectedGauge: Dispatch<SetStateAction<FloodGauge | null>>;
   setInspectedAir: Dispatch<SetStateAction<AirSensorNode | null>>;
-  lens: TwinLens;
+  focus: MapFocus;
   selectedGarageId: string | null;
   rankedParking: RankedParking[];
 }) {
@@ -63,7 +65,14 @@ export function useMapFraming({
         setInspectedRoadwork(rw);
       }
     }
-  }, [flyTarget, is3D, onSelectGarage]);
+    if (flyTarget.gaugeId) {
+      const gauge = gauges.find((item) => item.id === flyTarget.gaugeId);
+      if (gauge) {
+        setInspectedAir(null);
+        setInspectedGauge(gauge);
+      }
+    }
+  }, [flyTarget, gauges, is3D, onSelectGarage, setInspectedAir, setInspectedGauge]);
 
   // Lens change camera framing
   useEffect(() => {
@@ -73,24 +82,12 @@ export function useMapFraming({
     setInspectedAutobahn(null);
     setInspectedGauge(null);
     setInspectedAir(null);
-    if (lens === 'water') {
-      map.flyTo({
-        center: [9.988, 48.384],
-        zoom: 12.6,
-        pitch: is3D ? 48 : 0,
-        bearing: 16,
-        duration: 750,
-      });
-    } else if (lens === 'climate') {
-      map.flyTo({
-        center: [9.992, 48.396],
-        zoom: 12.4,
-        pitch: is3D ? 45 : 0,
-        bearing: -10,
-        duration: 750,
-      });
-    }
-  }, [lens, is3D]);
+    if (focus === 'overview' || focus === 'parking') return;
+    const center: [number, number] = focus === 'water' ? [9.988, 48.384]
+      : focus === 'bikes' ? [10.0033459, 48.3958885] : [9.992, 48.396];
+    const zoom = focus === 'bikes' ? 14.7 : focus === 'events' ? 13.7 : 12.6;
+    map.flyTo({ center, zoom, pitch: is3D ? 42 : 0, duration: 650 });
+  }, [focus]);
 
   // Fly to selected garage
   useEffect(() => {

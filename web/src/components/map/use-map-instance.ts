@@ -23,6 +23,7 @@ export function useMapInstance({
   theme,
   pickModeRef,
   onPickRef,
+  onSelectPoint,
   streetViewOnRef,
   setStreetViewHint,
   setStreetViewImageId,
@@ -48,6 +49,7 @@ export function useMapInstance({
   theme: MapTheme;
   pickModeRef: RefObject<TwinMap3DProps["pickMode"]>;
   onPickRef: RefObject<TwinMap3DProps["onPickPointOnMap"]>;
+  onSelectPoint: TwinMap3DProps["onSelectPoint"];
   streetViewOnRef: RefObject<boolean>;
   setStreetViewHint: Dispatch<SetStateAction<string | null>>;
   setStreetViewImageId: Dispatch<SetStateAction<string | null>>;
@@ -102,6 +104,7 @@ export function useMapInstance({
           onPickRef.current(ev.lngLat.lat, ev.lngLat.lng);
           return;
         }
+        onSelectPoint(null);
         // If Street View mode is active, open photo directly from vector dot or nearest API lookup
         if (streetViewOnRef.current && MAPILLARY_TOKEN) {
           if (map.getLayer('mapillary-images')) {

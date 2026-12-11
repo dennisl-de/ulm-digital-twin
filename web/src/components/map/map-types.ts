@@ -1,5 +1,8 @@
+import type { Dispatch, SetStateAction } from 'react';
+import type { MapFocus, MapPoint } from '@/lib/map/focus';
 import type {
   MapTheme,
+  MapLayerVisibility,
   OriginPoint,
   ParkingFacility,
   RankedParking,
@@ -7,7 +10,6 @@ import type {
   RouteDestination,
   RouteProfile,
   StreetRouteResult,
-  TwinLens,
   TwinSnapshot,
 } from '@/lib/types';
 export interface MapFlyTarget {
@@ -17,12 +19,19 @@ export interface MapFlyTarget {
   pitch?: number;
   bearing?: number;
   roadworkId?: string;
+  gaugeId?: string;
   seq: number;
 }
 
 export interface TwinMap3DProps {
   snapshot: TwinSnapshot;
-  lens: TwinLens;
+  focus: MapFocus;
+  layers: MapLayerVisibility;
+  setLayers: Dispatch<SetStateAction<MapLayerVisibility>>;
+  mapPoints: MapPoint[];
+  selectedPointId: string | null;
+  onSelectPoint: (id: string | null) => void;
+  displayRoute: boolean;
   theme: MapTheme;
   rankedParking: RankedParking[];
   destination: RouteDestination;
@@ -42,6 +51,4 @@ export interface TwinMap3DProps {
   onRouteToGarage: (facility: ParkingFacility) => void;
   onPickPointOnMap: (lat: number, lon: number) => void;
   onCancelPickMode: () => void;
-  onOpenClimate?: () => void;
-  onOpenParking?: () => void;
 }

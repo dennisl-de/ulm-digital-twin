@@ -19,13 +19,16 @@ import type {
   TwinLens,
   TwinSnapshot,
 } from '@/lib/types';
-import { destinationFromPreset } from '@/components/DestinationPicker';
+import { DestinationPicker, destinationFromPreset } from '@/components/DestinationPicker';
+import { OriginPicker } from '@/components/OriginPicker';
+import { Activity, ArrowLeftRight, ChevronDown } from 'lucide-react';
+import { buildMapPoints, layersForFocus, type MapFocus } from '@/lib/map/focus';
 import { TwinMap3D, type MapFlyTarget } from '@/components/TwinMap3D';
-import { domainNavItems } from './dashboard/dashboard-display';
 import type { MobilitySubTab, SortMode, RoadFilter } from './dashboard/dashboard-display';
-import { TopNavBar } from './dashboard/TopNavBar';
-import { RegionalDataPanel } from './dashboard/RegionalDataPanel';
+import { TopNavBar, focusLabel } from './dashboard/TopNavBar';
+import { RegionalClimatePanel } from './dashboard/RegionalDataPanel';
 import { DetailDrawer } from './dashboard/DetailDrawer';
+import { FocusDetails } from './dashboard/FocusDetails';
 import { MobilityPulse } from './dashboard/MobilityPulse';
 import { ParkingPanel } from './dashboard/ParkingPanel';
 import { TransitPanel } from './dashboard/TransitPanel';
@@ -41,6 +44,10 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const [snapshot, setSnapshot] = useState<TwinSnapshot>(initialSnapshot);
   const [theme, setTheme] = useState<MapTheme>('daylight');
   const [lens, setLens] = useState<TwinLens>('mobility');
+  const [focus, setFocus] = useState<MapFocus>('overview');
+  const [layers, setLayers] = useState(() => layersForFocus('overview'));
+  const [selectedPointId, setSelectedPointId] = useState<string | null>(null);
+  const mapPoints = useMemo(() => buildMapPoints(snapshot), [snapshot]);
   const [mobilitySubTab, setMobilitySubTab] = useState<MobilitySubTab>('pulse');
 
   const [origin, setOrigin] = useState<OriginPoint | null>(null);
@@ -59,6 +66,10 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const [routeError, setRouteError] = useState<string | null>(null);
 
   const [mobileView, setMobileView] = useState<'panel' | 'map'>('map');
+  const handleMapPoint = useCallback((id: string | null) => {
+    setSelectedPointId(id);
+    if (id !== null) setMobileView('map');
+  }, []);
   const openMobilePanel = useCallback((source: string) => {
     setMobileView('panel');
     trackGoatCounterEvent(`mobile-cockpit-${source}`, 'Mobile Cockpit geöffnet');
@@ -72,7 +83,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
-  const [secondsToNextRefresh, setSecondsToNextRefresh] = useState(60);
+  const [, setSecondsToNextRefresh] = useState(60);
 
   // Keep UI light & friendly in both Daylight and Satellite modes; only Dark Ops switches chrome dark
   const dark = theme === 'dark';
@@ -299,12 +310,13 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   }, [refreshTwin]);
 
   const triggerFlyTo = useCallback(
-    (lat: number, lon: number, zoom = 15, roadworkId?: string) => {
+    (lat: number, lon: number, zoom = 15, roadworkId?: string, gaugeId?: string) => {
       setFlyTarget((prev) => ({
         lat,
         lon,
         zoom,
         roadworkId,
+        gaugeId,
         seq: (prev?.seq ?? 0) + 1,
       }));
       setMobileView('map');
@@ -388,18 +400,6 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     [pickMode]
   );
 
-  const updatedTimeStr = new Date(snapshot.generatedAtIso).toLocaleTimeString(
-    'de-DE',
-    {
-      hour: '2-digit',
-      minute: '2-digit',
-      timeZone: 'Europe/Berlin',
-    }
-  );
-  const liveFeedCount = snapshot.feeds.filter(
-    (f) => f.status === 'live' || f.status === 'degraded'
-  ).length;
-  const eligibleFeeds = snapshot.feeds.filter((f) => f.status !== 'static').length;
   const totalRoadworkCount = snapshot.roadworks.length + snapshot.autobahn.length;
   const closureCount = snapshot.roadworks.filter(
     (r) => r.severity === 'closure'
@@ -411,8 +411,50 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     ? 'rounded-2xl border border-slate-800 bg-slate-900/95 text-slate-100'
     : 'rounded-2xl border border-[#e5eaeb] bg-white text-[#142024] shadow-[0_2px_12px_rgba(15,23,42,0.04)]';
 
-  const currentDomainMeta =
-    domainNavItems.find((d) => d.id === lens) ?? domainNavItems[0];
+  const applyFocus = (next: MapFocus) => {
+    setFocus(next);
+    setLayers((previous) => layersForFocus(next, previous.terrain3d));
+    setSelectedPointId(null);
+    setPickMode(null);
+    setLens(next === 'water' || next === 'climate' ? next : 'mobility');
+    setMobilitySubTab(next === 'parking' ? 'parking' : next === 'roads' ? 'roads'
+      : next === 'transit' ? 'swu' : 'pulse');
+  };
+
+  const selectFocus = (next: MapFocus) => {
+    applyFocus(next);
+    setSelectedGarageId(null);
+    setMobileView('map');
+  };
+
+  const openCityPulse = () => {
+    applyFocus('overview');
+    setSelectedGarageId(null);
+    openMobilePanel('city-pulse');
+  };
+
+  const browseTab = (tab: MobilitySubTab) => {
+    applyFocus(tab === 'parking' ? 'parking' : tab === 'swu' ? 'transit'
+      : tab === 'roads' ? 'roads' : 'overview');
+  };
+
+  const browseLens = (next: TwinLens) => {
+    applyFocus(next === 'water' || next === 'climate' ? next : 'overview');
+    setLens(next);
+    setMobileView('panel');
+  };
+
+  const revealPoint = (id: string) => {
+    const point = mapPoints.find((item) => item.id === id);
+    if (!point) return;
+    setSelectedPointId(id);
+    triggerFlyTo(point.lat, point.lon, 16);
+  };
+
+  const topicDetails = focus === 'electric' || focus === 'bikes' || focus === 'events';
+  const displayRoute = focus === 'overview' || focus === 'parking';
+  const closeDetails = () => setMobileView('map');
+  const cityPulseOpen = mobileView === 'panel' && focus === 'overview' && lens === 'mobility';
 
   return (
     <div
@@ -420,60 +462,31 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
         dark ? 'bg-[#070d18] text-slate-100' : 'bg-[#f5f7f7] text-[#142024]'
       }`}
     >
-      <TopNavBar
-        dark={dark}
-        updatedTimeStr={updatedTimeStr}
-        liveFeedCount={liveFeedCount}
-        eligibleFeeds={eligibleFeeds}
-        domainNavItems={domainNavItems}
-        lens={lens}
-        setLens={setLens}
-        destination={destination}
-        theme={theme}
-        pickMode={pickMode}
-        handleSelectDestination={handleSelectDestination}
-        setPickMode={setPickMode}
-        setMobileView={setMobileView}
-        mobileView={mobileView}
-        openMobilePanel={openMobilePanel}
-        currentDomainMeta={currentDomainMeta}
-        setMobilitySubTab={setMobilitySubTab}
-        mobilitySubTab={mobilitySubTab}
-        snapshot={snapshot}
-        totalRoadworkCount={totalRoadworkCount}
-        origin={origin}
-        setOrigin={setOrigin}
-        handleSwapEndpoints={handleSwapEndpoints}
-        setTheme={setTheme}
-        refreshTwin={refreshTwin}
-        isRefreshing={isRefreshing}
-        secondsToNextRefresh={secondsToNextRefresh}
-        refreshError={refreshError}
-      />
-      {/* Main Split Workspace (Desktop split, Mobile 3D-first + Bottom-Sheet Cockpit) */}
-      <main className="relative flex min-h-0 flex-1 overflow-hidden">
-        <DetailDrawer
-          mobileView={mobileView}
-          setMobileView={setMobileView}
-          dark={dark}
-          currentDomainMeta={currentDomainMeta}
-          origin={origin}
-          theme={theme}
-          pickMode={pickMode}
-          setOrigin={setOrigin}
-          setPickMode={setPickMode}
-          destination={destination}
-          handleSelectDestination={handleSelectDestination}
-          lens={lens}
-          snapshot={snapshot}
-          totalRoadworkCount={totalRoadworkCount}
-          setMobilitySubTab={setMobilitySubTab}
-          mobilitySubTab={mobilitySubTab}
-        >
-          {(lens !== 'mobility' || mobilitySubTab === 'roads') && (
-            <RegionalDataPanel snapshot={snapshot} lens={lens} cardBase={cardBase} />
-          )}
-          {lens === 'mobility' && mobilitySubTab === 'pulse' && (
+      <TopNavBar focus={focus} selectFocus={selectFocus} theme={theme} setTheme={setTheme}
+        detailsOpen={mobileView === 'panel'}
+        toggleDetails={() => mobileView === 'panel' ? closeDetails() : openMobilePanel('info')}
+        openRouting={() => browseLens('mobility')} openArchive={() => browseLens('mining')}
+        refresh={() => void refreshTwin(true)} refreshing={isRefreshing}
+        refreshError={refreshError} alerts={snapshot.ninaAlerts} />
+      <main className="relative min-h-0 flex-1 overflow-hidden">
+        {mobileView === 'panel' && (
+          <DetailDrawer dark={dark} title={lens === 'mining' ? 'Datenarchiv' : focusLabel(focus)}
+            close={closeDetails}>
+          {topicDetails && <FocusDetails key={focus} focus={focus} snapshot={snapshot}
+            points={mapPoints} select={revealPoint} />}
+          {lens === 'climate' && <RegionalClimatePanel snapshot={snapshot} cardBase={cardBase} />}
+          {!topicDetails && lens === 'mobility' && mobilitySubTab === 'pulse' && (
+            <>
+            <div className="mb-3 flex flex-wrap items-center gap-1">
+              <OriginPicker origin={origin} theme={theme} isPickingOnMap={pickMode === 'origin'}
+                onSelectOrigin={setOrigin} onToggleMapPick={() => { setPickMode('origin'); closeDetails(); }} />
+              <DestinationPicker destination={destination} theme={theme} isPickingOnMap={pickMode === 'destination'}
+                onSelectDestination={handleSelectDestination}
+                onToggleMapPick={() => { setPickMode('destination'); closeDetails(); }} />
+              {origin && <button type="button" onClick={handleSwapEndpoints} className="rounded-lg p-2 hover:bg-slate-500/15"
+                aria-label="Start und Ziel tauschen"><ArrowLeftRight size={16} /></button>}
+            </div>
+            <QuickDecisionBar dark={dark} snapshot={snapshot} rankedParking={rankedParking} />
             <MobilityPulse
               origin={origin}
               dark={dark}
@@ -493,15 +506,16 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               recommendation={recommendation}
               setSelectedGarageId={setSelectedGarageId}
               setMobileView={setMobileView}
-              setMobilitySubTab={setMobilitySubTab}
+              setMobilitySubTab={browseTab}
               nearestLoading={nearestLoading}
               nearestStop={nearestStop}
               busDelayDisplay={busDelayDisplay}
               cardBase={cardBase}
               busyBusHubs={busyBusHubs}
               setSelectedHubNumber={setSelectedHubNumber}
-              setLens={setLens}
+              setLens={browseLens}
             />
+            </>
           )}
 
           {lens === 'mobility' && mobilitySubTab === 'parking' && (
@@ -528,7 +542,10 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               dark={dark}
               snapshot={snapshot}
               activeHub={activeHub}
-              setSelectedHubNumber={setSelectedHubNumber}
+              setSelectedHubNumber={(number) => {
+                setSelectedHubNumber(number);
+                revealPoint(`transit:${number}`);
+              }}
               cardBase={cardBase}
             />
           )}
@@ -553,6 +570,8 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
               snapshot={snapshot}
               theme={theme}
               onFlyTo={triggerFlyTo}
+              onInspectGauge={(gauge) => triggerFlyTo(gauge.lat, gauge.lon, 15, undefined, gauge.id)}
+              onInspectHnd={(id) => revealPoint(`gauge:${id}`)}
             />
           )}
           {lens === 'climate' && (
@@ -565,12 +584,31 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           {lens === 'mining' && (
             <MiningLensPanel snapshot={snapshot} theme={theme} />
           )}
-        </DetailDrawer>
-        {/* Right 3D MapLibre Canvas (always mounted so Bottom-Sheet opens with zero WebGL reload) */}
-        <section className="relative block h-full min-w-0 flex-1">
+          </DetailDrawer>
+        )}
+        <section aria-label="Interaktive Stadtkarte" className="relative h-full w-full">
+          {(mobileView === 'map' || cityPulseOpen) && !pickMode && (
+            <button type="button" onClick={cityPulseOpen ? closeDetails : openCityPulse}
+              aria-controls="map-focus-details" aria-expanded={cityPulseOpen}
+              className="absolute top-3 left-1/2 z-20 flex min-h-10 -translate-x-1/2 items-center gap-2
+                whitespace-nowrap rounded-full border border-white/30 bg-teal-800 px-3.5 py-2 text-sm
+                font-semibold text-white shadow-lg transition hover:bg-teal-700
+                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:px-5">
+              <Activity className="size-4" aria-hidden="true" />
+              City-Pulse
+              <ChevronDown className={`size-3.5 opacity-80 ${cityPulseOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+          )}
+
           <TwinMap3D
             snapshot={snapshot}
-            lens={lens}
+            focus={focus}
+            layers={layers}
+            setLayers={setLayers}
+            mapPoints={mapPoints}
+            selectedPointId={selectedPointId}
+            onSelectPoint={handleMapPoint}
+            displayRoute={displayRoute}
             theme={theme}
             rankedParking={rankedParking}
             destination={destination}
@@ -590,24 +628,6 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
             onRouteToGarage={handleRouteToGarage}
             onPickPointOnMap={handlePickPointOnMap}
             onCancelPickMode={() => setPickMode(null)}
-            onOpenClimate={() => {
-              setLens('climate');
-              openMobilePanel('map-hud');
-            }}
-            onOpenParking={() => {
-              setLens('mobility');
-              setMobilitySubTab('parking');
-              openMobilePanel('map-hud');
-            }}
-          />
-
-          <QuickDecisionBar
-            mobileView={mobileView}
-            pickMode={pickMode}
-            openMobilePanel={openMobilePanel}
-            dark={dark}
-            snapshot={snapshot}
-            rankedParking={rankedParking}
           />
         </section>
       </main>

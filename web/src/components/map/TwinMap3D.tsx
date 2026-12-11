@@ -1,19 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import maplibregl, { type Marker, type StyleSpecification } from 'maplibre-gl';
 import type {
   AirSensorNode,
   AutobahnIncident,
   FloodGauge,
-  MapLayerVisibility,
   RoadworkFeature,
 } from '@/lib/types';
 
 import type { TwinMap3DProps } from './map-types';
 
 import { MapControls } from './MapControls';
-import { MapSummary } from './MapSummary';
+import { MapPointDetails } from './MapPointDetails';
+import { pointLayers } from '@/lib/map/focus';
 import { MapRouteOverlay } from './MapRouteOverlay';
 import { MapInspectors } from './MapInspectors';
 import { StreetViewDrawer } from '../dashboard/StreetViewDrawer';
@@ -24,14 +24,18 @@ import { useStreetViewLayers } from './use-street-view-layers';
 import { useMapRoute } from './use-map-route';
 import { useMapMarkers } from './use-map-markers';
 import { useStreetView } from './use-street-view';
-import { WebcamPopup } from './WebcamPopup';
 import { useRegionalMarkers } from './use-regional-markers';
-import type { AutobahnWebcam } from '@/lib/feeds/regional';
 import { useAircraft } from './use-aircraft';
 
 export function TwinMap3D({
   snapshot,
-  lens,
+  focus,
+  layers,
+  setLayers,
+  mapPoints,
+  selectedPointId,
+  onSelectPoint,
+  displayRoute,
   theme,
   rankedParking,
   destination,
@@ -51,8 +55,6 @@ export function TwinMap3D({
   onRouteToGarage,
   onPickPointOnMap,
   onCancelPickMode,
-  onOpenClimate,
-  onOpenParking,
 }: TwinMap3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -66,28 +68,30 @@ export function TwinMap3D({
   const lastFlySeqRef = useRef<number>(-1);
   const terrainActiveRef = useRef(false);
 
-  const [camera, setCamera] = useState<AutobahnWebcam | null>(null);
   const [styleLoaded, setStyleLoaded] = useState(false);
   const [is3D, setIs3D] = useState(true);
   const [layerDrawerOpen, setLayerDrawerOpen] = useState(false);
-  const [layers, setLayers] = useState<MapLayerVisibility>({
-    parking: true,
-    baustellen: true,
-    autobahn: true,
-    water: false,
-    climate: false,
-    aircraft: false,
-    terrain3d: false,
-    streetView: false,
-  });
   const [inspectedRoadwork, setInspectedRoadwork] = useState<RoadworkFeature | null>(null);
   const [inspectedAutobahn, setInspectedAutobahn] = useState<AutobahnIncident | null>(null);
   const [inspectedGauge, setInspectedGauge] = useState<FloodGauge | null>(null);
   const [inspectedAir, setInspectedAir] = useState<AirSensorNode | null>(null);
 
   const dark = theme === 'dark';
-  const selectedRanked =
-    rankedParking.find((r) => r.facility.id === selectedGarageId) ?? null;
+  const selectedRanked = layers.parking
+    ? rankedParking.find((r) => r.facility.id === selectedGarageId) ?? null
+    : null;
+  const point = mapPoints.find((item) => item.id === selectedPointId && layers[pointLayers[item.kind]]);
+  const pointAlternatives = point?.kind === 'charger' ? mapPoints.filter((item) =>
+    item.kind === 'charger' && item.id !== point.id && item.lat === point.lat && item.lon === point.lon) : [];
+
+  const selectMapPoint = useCallback((id: string) => {
+    onSelectGarage(null);
+    setInspectedRoadwork(null);
+    setInspectedAutobahn(null);
+    setInspectedGauge(null);
+    setInspectedAir(null);
+    onSelectPoint(id);
+  }, [onSelectGarage, onSelectPoint]);
 
   useEffect(() => {
     roadworksRef.current = snapshot.roadworks;
@@ -114,17 +118,6 @@ export function TwinMap3D({
     handleStreetViewCameraChange,
   } = useStreetView(layers.streetView, mapRef, pickModeRef);
 
-  // Keep lens-relevant layers naturally switched on when user changes lenses
-  useEffect(() => {
-    if (lens === 'water') {
-      setLayers((prev) => ({ ...prev, water: true }));
-    } else if (lens === 'climate') {
-      setLayers((prev) => ({ ...prev, climate: true }));
-    } else if (lens === 'mobility') {
-      setLayers((prev) => ({ ...prev, parking: true, baustellen: true }));
-    }
-  }, [lens]);
-
   useMapInstance({
     containerRef,
     mapRef,
@@ -132,6 +125,7 @@ export function TwinMap3D({
     theme,
     pickModeRef,
     onPickRef,
+    onSelectPoint,
     streetViewOnRef,
     setStreetViewHint,
     setStreetViewImageId,
@@ -164,13 +158,14 @@ export function TwinMap3D({
     lastFlySeqRef,
     is3D,
     roadworksRef,
+    gauges: snapshot.floodGauges,
     onSelectGarage,
     setInspectedAutobahn,
     setInspectedRoadwork,
     setInspectedGauge,
     setInspectedAir,
-    lens,
-    selectedGarageId,
+    focus,
+    selectedGarageId: layers.parking ? selectedGarageId : null,
     rankedParking,
   });
   const aircraft = useAircraft(layers.aircraft);
@@ -187,9 +182,9 @@ export function TwinMap3D({
     layers,
     snapshot,
     animFrameRef,
-    activeRoute,
+    activeRoute: displayRoute ? activeRoute : null,
     routeProfile,
-    origin,
+    origin: displayRoute ? origin : null,
   });
   useMapMarkers({
     mapRef,
@@ -197,6 +192,7 @@ export function TwinMap3D({
     markersRef,
     origin,
     destination,
+    displayRoute,
     layers,
     rankedParking,
     selectedGarageId,
@@ -204,24 +200,17 @@ export function TwinMap3D({
     setInspectedRoadwork,
     setInspectedAutobahn,
     onSelectGarage,
+    onSelectPoint,
     snapshot,
     routeRoadworks,
     setInspectedGauge,
     setInspectedAir,
     aircraft,
   });
-  useRegionalMarkers(mapRef, styleLoaded, snapshot.regional, layers.autobahn,
-    layers.parking, pickMode, setCamera);
+  useRegionalMarkers({
+    mapRef, ready: styleLoaded, points: mapPoints, layers, pickModeRef, selectPoint: selectMapPoint,
+  });
 
-  const hasBottomPopup = Boolean(
-    camera || selectedRanked ||
-      inspectedRoadwork ||
-      inspectedAutobahn ||
-      inspectedGauge ||
-      inspectedAir ||
-      (origin && activeRoute) ||
-      streetViewImageId
-  );
   return (
     <div
       className={`relative h-full w-full overflow-hidden ${
@@ -241,13 +230,6 @@ export function TwinMap3D({
         snapshot={snapshot}
         aircraft={aircraft}
       />
-      <MapSummary
-        snapshot={snapshot}
-        dark={dark}
-        hasBottomPopup={hasBottomPopup}
-        onOpenClimate={onOpenClimate}
-        onOpenParking={onOpenParking}
-      />
       <StreetViewDrawer
         layers={layers}
         pickMode={pickMode}
@@ -262,12 +244,12 @@ export function TwinMap3D({
       <MapRouteOverlay
         pickMode={pickMode}
         onCancelPickMode={onCancelPickMode}
-        origin={origin}
+        origin={displayRoute && !point ? origin : null}
         selectedRanked={selectedRanked}
-        inspectedRoadwork={inspectedRoadwork}
-        inspectedAutobahn={inspectedAutobahn}
-        inspectedGauge={inspectedGauge}
-        inspectedAir={inspectedAir}
+        inspectedRoadwork={layers.baustellen ? inspectedRoadwork : null}
+        inspectedAutobahn={layers.autobahn ? inspectedAutobahn : null}
+        inspectedGauge={layers.water ? inspectedGauge : null}
+        inspectedAir={layers.climate ? inspectedAir : null}
         dark={dark}
         routeProfile={routeProfile}
         onChangeRouteProfile={onChangeRouteProfile}
@@ -280,8 +262,9 @@ export function TwinMap3D({
         setInspectedRoadwork={setInspectedRoadwork}
         mapRef={mapRef}
       />
-      {camera && layers.autobahn && !pickMode && (
-        <WebcamPopup key={camera.id} camera={camera} onClose={() => setCamera(null)} />
+      {point && !pickMode && (
+        <MapPointDetails point={point} dark={dark} related={pointAlternatives} select={selectMapPoint}
+          close={() => onSelectPoint(null)} />
       )}
       <MapInspectors
         selectedRanked={selectedRanked}
@@ -290,11 +273,11 @@ export function TwinMap3D({
         onSelectGarage={onSelectGarage}
         onRouteToGarage={onRouteToGarage}
         origin={origin}
-        inspectedRoadwork={inspectedRoadwork}
+        inspectedRoadwork={layers.baustellen ? inspectedRoadwork : null}
         setInspectedRoadwork={setInspectedRoadwork}
-        inspectedAutobahn={inspectedAutobahn}
-        inspectedGauge={inspectedGauge}
-        inspectedAir={inspectedAir}
+        inspectedAutobahn={layers.autobahn ? inspectedAutobahn : null}
+        inspectedGauge={layers.water ? inspectedGauge : null}
+        inspectedAir={layers.climate ? inspectedAir : null}
         setInspectedAutobahn={setInspectedAutobahn}
         setInspectedGauge={setInspectedGauge}
         setInspectedAir={setInspectedAir}

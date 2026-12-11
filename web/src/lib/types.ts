@@ -1,3 +1,9 @@
+import type {
+  BikeCounterSummary, CityEventItem, EvChargerSummary, HndGaugeReading, SharingSummary,
+} from '@/lib/feeds/regional-snapshots';
+export type {
+  BikeCounterSummary, CityEventItem, EvChargerLocation, EvChargerSummary, SharingSummary,
+} from '@/lib/feeds/regional-snapshots';
 import type { RegionalSnapshots } from '@/lib/feeds/regional';
 
 export type TwinLens = 'mobility' | 'water' | 'climate' | 'mining';
@@ -46,6 +52,11 @@ export interface RoadworkFeature {
 
 export interface MapLayerVisibility {
   parking: boolean;
+  evChargers: boolean;
+  sharing: boolean;
+  transit: boolean;
+  bikeCounters: boolean;
+  events: boolean;
   baustellen: boolean;
   autobahn: boolean;
   water: boolean;
@@ -205,6 +216,9 @@ export interface FloodGauge {
   stateClassName: string;
   timestamp: string;
   stationLink: string | null;
+  waterLevelCm?: number | null;
+  dischargeM3s?: number | null;
+  measuredAtText?: string | null;
 }
 
 export interface DatenhubSensors {
@@ -332,7 +346,12 @@ export interface FeedHealth {
     | 'air-quality'
     | 'autobahn'
     | 'nina'
-    | 'baustellen';
+    | 'baustellen'
+    | 'hnd-bayern'
+    | 'ev-chargers'
+    | 'sharing'
+    | 'city-events'
+    | 'bike-counters';
   label: string;
   license: string;
   status: 'live' | 'degraded' | 'offline' | 'static';
@@ -456,6 +475,11 @@ export interface TwinSnapshot {
   regional?: RegionalSnapshots;
   quickAlerts?: Array<QuickDecisionAlert & { kind: 'nina' | 'event' }>;
   floodGauges: FloodGauge[];
+  hndGauges?: HndGaugeReading[];
+  evChargers?: EvChargerSummary | null;
+  sharing?: SharingSummary | null;
+  cityEvents?: CityEventItem[];
+  bikeCounters?: BikeCounterSummary[];
   datenhub: DatenhubSensors;
   airQuality: AirQualitySummary;
   weather: WeatherSnapshot | null;

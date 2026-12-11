@@ -1,6 +1,5 @@
 import { SWU_NETWORK_2027_URL, SWU_PARK_AND_RIDE_2027 } from '@/lib/data/ulm-catalog';
 import type { NearestStopResult, OriginPoint, TwinSnapshot } from '@/lib/types';
-import type { Dispatch, SetStateAction } from 'react';
 
 import type { TransitHub } from '@/lib/types';
 import { formatCountdown, formatDelayBadge } from './dashboard-display';
@@ -19,7 +18,7 @@ export function TransitPanel({
   dark: boolean;
   snapshot: TwinSnapshot;
   activeHub: TransitHub | null;
-  setSelectedHubNumber: Dispatch<SetStateAction<number>>;
+  setSelectedHubNumber: (hub: number) => void;
   cardBase: string;
 }) {
   return (

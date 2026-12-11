@@ -1,6 +1,6 @@
 'use client';
 
-import type { MapTheme, TwinSnapshot } from '@/lib/types';
+import type { FloodGauge, MapTheme, TwinSnapshot } from '@/lib/types';
 import {
   Activity,
   AlertCircle,
@@ -25,25 +25,47 @@ function cardCls(dark: boolean): string {
     : 'rounded-2xl border border-[#e5eaeb] bg-white p-4 text-[#142024] shadow-[0_2px_12px_rgba(15,23,42,0.04)]';
 }
 
+const readingNumber = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 2 });
+
+function gaugeValues(level: number | null | undefined, flow: number | null | undefined) {
+  return [
+    level == null ? null : `${readingNumber.format(level)} cm`,
+    flow == null ? null : `${readingNumber.format(flow)} m³/s`,
+  ].filter(Boolean).join(' · ');
+}
+
 /* ========================= LENS 2: DONAU & HOCHWASSER ========================= */
 
 export function WaterLensPanel({
   snapshot,
   theme,
   onFlyTo,
+  onInspectGauge,
+  onInspectHnd,
 }: {
   snapshot: TwinSnapshot;
   theme: MapTheme;
   onFlyTo: (lat: number, lon: number, zoom?: number) => void;
+  onInspectGauge: (gauge: FloodGauge) => void;
+  onInspectHnd: (id: string) => void;
 }) {
   const dark = theme === 'dark';
+  const hasWarnings = snapshot.floodGauges.length > 0;
   const maxClass = snapshot.floodGauges.reduce((m, g) => Math.max(m, g.lhpClass), 0);
+  const hndOnly = snapshot.hndGauges?.filter((reading) => !snapshot.floodGauges.some(
+    (gauge) => gauge.name.trim().toLowerCase() === reading.name.toLowerCase()
+      && gauge.water.trim().toLowerCase() === reading.water.toLowerCase(),
+  )) ?? [];
 
   return (
     <div className="space-y-3.5 pb-4">
       <section
         className={`rounded-2xl border p-4 ${
-          maxClass === 0
+          !hasWarnings
+            ? dark
+              ? 'border-slate-700 bg-slate-900 text-slate-100'
+              : 'border-slate-200 bg-white text-slate-900'
+            : maxClass === 0
             ? dark
               ? 'border-teal-500/30 bg-teal-950/35 text-teal-100'
               : 'border-[#cde6e1] bg-[#ebf6f4] text-[#113d37]'
@@ -66,13 +88,15 @@ export function WaterLensPanel({
               dark ? 'bg-black/25' : 'bg-white/80 text-[#0f6258]'
             }`}
           >
-            Stufe {maxClass} / 4
+            {hasWarnings ? `Stufe ${maxClass} / 4` : 'Keine Meldedaten'}
           </span>
         </div>
         <h2 className="mt-2 text-[15px] font-bold">
-          {maxClass === 0
-            ? 'Kein Hochwasser — alle 4 Regionalpegel normal'
-            : `Achtung: Meldestufe ${maxClass} an mindestens einem Regionalpegel`}
+          {!hasWarnings
+            ? 'Hochwasser-Meldestufen derzeit nicht verfügbar'
+            : maxClass === 0
+              ? 'Keine aktive Hochwasser-Meldestufe'
+              : `Achtung: Meldestufe ${maxClass} an mindestens einem Regionalpegel`}
         </h2>
         <p className="mt-1 text-xs leading-relaxed opacity-80">
           Offizielle Live-Daten des Länderübergreifenden Hochwasserportals (Bayern &amp; BW) +
@@ -135,7 +159,7 @@ export function WaterLensPanel({
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-bold">Amtliche Hochwasser-Pegel</h3>
           <span className="text-xs font-medium text-[#75848c] tabular-nums">
-            {snapshot.floodGauges.length} Stationen
+            {snapshot.floodGauges.length + hndOnly.length} Stationen
           </span>
         </div>
 
@@ -143,8 +167,7 @@ export function WaterLensPanel({
           {snapshot.floodGauges.map((g) => (
             <div
               key={g.id}
-              onClick={() => onFlyTo(g.lat, g.lon, 14.5)}
-              className={`cursor-pointer rounded-xl border p-3 transition ${
+              className={`rounded-xl border p-3 transition ${
                 dark
                   ? 'border-slate-800 bg-slate-800/60 hover:border-teal-500/50'
                   : 'border-[#edf1f2] bg-[#f8fafa] hover:border-[#b6dbd5] hover:bg-white'
@@ -154,9 +177,10 @@ export function WaterLensPanel({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Droplets className="h-3.5 w-3.5 text-[#0f6258]" />
-                    <span className="text-xs font-bold">
+                    <button type="button" className="text-left text-xs font-bold underline"
+                      onClick={() => onInspectGauge(g)}>
                       {g.name} ({g.water})
-                    </span>
+                    </button>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                         dark
@@ -168,11 +192,12 @@ export function WaterLensPanel({
                     </span>
                   </div>
                   <p className="mt-1 text-[11px] text-[#75848c]">
-                    {g.stateClassName} · Stand {g.timestamp}
+                    {g.stateClassName} · Stand {g.measuredAtText ?? g.timestamp}
                   </p>
                 </div>
+                <div className="shrink-0 text-right">
                 <span
-                  className={`shrink-0 rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums ${
+                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold tabular-nums ${
                     g.lhpClass === 0
                       ? dark
                         ? 'bg-emerald-500/20 text-emerald-300'
@@ -188,6 +213,12 @@ export function WaterLensPanel({
                 >
                   MS {g.lhpClass}
                 </span>
+                {gaugeValues(g.waterLevelCm, g.dischargeM3s) && (
+                  <p className="mt-1 text-xs font-bold tabular-nums">
+                    {gaugeValues(g.waterLevelCm, g.dischargeM3s)}
+                  </p>
+                )}
+                </div>
               </div>
               {g.stationLink && (
                 <a
@@ -203,6 +234,16 @@ export function WaterLensPanel({
                   <ExternalLink className="h-3 w-3" />
                 </a>
               )}
+            </div>
+          ))}
+          {hndOnly.map((reading) => (
+            <div key={reading.id} className="rounded-xl border border-slate-400/30 p-3 text-xs">
+              <div className="flex items-start justify-between gap-2 font-semibold">
+                <button type="button" onClick={() => onInspectHnd(reading.id)}
+                  className="text-left underline">{reading.name} ({reading.water})</button>
+                <span className="tabular-nums">{gaugeValues(reading.waterLevelCm, reading.dischargeM3s)}</span>
+              </div>
+              <p className="mt-1 text-[11px] opacity-75">Stand {reading.measuredAtText} · HND Bayern</p>
             </div>
           ))}
         </div>
@@ -228,6 +269,46 @@ export function ClimateLensPanel({
 
   return (
     <div className="space-y-3.5 pb-4">
+      <section className={cardCls(dark)}>
+        <h3 className="text-sm font-bold">Fahrradzähler</h3>
+        {!snapshot.bikeCounters?.length && <p className="mt-2 text-xs">Zählwerte derzeit nicht verfügbar.</p>}
+        <ul className="mt-2 space-y-3">
+          {snapshot.bikeCounters?.map((counter) => {
+            const maximum = Math.max(1, ...counter.last7Days.map((reading) => reading.count));
+            return (
+              <li key={counter.id} className="rounded-xl border border-slate-400/30 p-3 text-xs">
+                <a href={counter.sourceUrl} target="_blank" rel="noopener noreferrer"
+                  className="font-bold underline">
+                  {counter.city === 'ulm' ? 'Ulm' : 'Neu-Ulm'} · {counter.name}
+                </a>
+                {counter.status === 'ok' && (
+                  <>
+                    <p className="mt-1 tabular-nums">
+                      Heute {counter.todayCount == null ? '–' : readingNumber.format(counter.todayCount)}
+                      {' · '}Gestern {counter.yesterdayCount == null ? '–' : readingNumber.format(counter.yesterdayCount)}
+                    </p>
+                    {counter.last7Days.length > 0 && (
+                      <div className="mt-2">
+                        <p className="mb-1 opacity-75">Letzte 7 Tage · Fahrräder</p>
+                        <ul className="flex h-9 items-end gap-1">
+                          {counter.last7Days.map(({ date, count }) => (
+                            <li key={date} title={`${date} · ${count} Fahrräder`}
+                              aria-label={`${date} · ${count} Fahrräder`}
+                              className="min-w-3 grow rounded-t bg-teal-600"
+                              style={{ height: `${Math.max(3, count / maximum * 100)}%` }} />
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                  </>
+                )}
+                {counter.note && <p className="mt-1 opacity-75">{counter.note}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       {/* Road Ice Alert Card */}
       <section
         className={`rounded-2xl border p-4 ${
