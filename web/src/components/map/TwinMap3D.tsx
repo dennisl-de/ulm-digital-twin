@@ -19,6 +19,7 @@ import { MapInspectors } from './MapInspectors';
 import { StreetViewDrawer } from '../dashboard/StreetViewDrawer';
 import { useMapInstance } from './use-map-instance';
 import { useMapTerrain } from './use-map-terrain';
+import { useLod2Buildings } from './use-lod2-buildings';
 import { useMapFraming } from './use-map-framing';
 import { useStreetViewLayers } from './use-street-view-layers';
 import { useMapRoute } from './use-map-route';
@@ -151,6 +152,12 @@ export function TwinMap3D({
     is3D,
     layers,
     terrainActiveRef,
+  });
+  useLod2Buildings({
+    mapRef,
+    styleLoaded,
+    is3D,
+    theme,
   });
   const handleCameraPreset = useMapFraming({
     mapRef,
