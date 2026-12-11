@@ -313,9 +313,18 @@ export function MapInspectors({
                     {inspectedGauge.stateClassName} (Meldestufe{' '}
                     {inspectedGauge.lhpClass})
                   </p>
-                  <p className="mt-0.5 text-[#64737b]">
-                    Stand: {inspectedGauge.timestamp}
+                  <p className="mt-1 tabular-nums">
+                    {inspectedGauge.waterLevelCm != null && `${inspectedGauge.waterLevelCm} cm`}
+                    {inspectedGauge.waterLevelCm != null && inspectedGauge.dischargeM3s != null && ' · '}
+                    {inspectedGauge.dischargeM3s != null && `${inspectedGauge.dischargeM3s.toLocaleString('de-DE')} m³/s`}
                   </p>
+                  <p className="mt-0.5 text-[#64737b]">
+                    Stand {inspectedGauge.measuredAtText ?? inspectedGauge.timestamp}
+                  </p>
+                  {inspectedGauge.stationLink && (
+                    <a href={inspectedGauge.stationLink} target="_blank" rel="noopener noreferrer"
+                      className="mt-1 inline-block underline">Pegelstation</a>
+                  )}
                 </>
               )}
               {inspectedAir && (

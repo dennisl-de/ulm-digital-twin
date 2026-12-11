@@ -25,6 +25,10 @@ const iconPaths = {
   roadwork: '<path d="M3 9h18v6H3zM6 15v5m12-5v5M7 15l4-6m3 6 4-6"/>',
   parkAndRide: '<path d="M4 19V5h5a3 3 0 0 1 0 6H4m10 4h7m-3-3 3 3-3 3"/>',
   warning: '<path d="M12 3 2 21h20L12 3zm0 6v5m0 3h.01"/>',
+  sharing: '<path d="M3 8h17m-4-4 4 4-4 4M21 16H4m4-4-4 4 4 4"/>',
+  bike: '<circle cx="5" cy="17" r="3"/><circle cx="19" cy="17" r="3"/><path d="m5 17 4-7 4 7 4-7-2-4h3M7 10h4"/>',
+  event: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h8"/>',
+  gauge: '<path d="M12 3c3 5 7 8 7 12a7 7 0 0 1-14 0c0-4 4-7 7-12z"/>',
   solar: '<path d="m5 7-3 12h20L19 7H5zm-1 6h16M9 7l-1 12m7-12 1 12M12 19v3"/>',
 } as const;
 

@@ -53,6 +53,10 @@ export interface RoadworkFeature {
 export interface MapLayerVisibility {
   parking: boolean;
   evChargers: boolean;
+  sharing: boolean;
+  transit: boolean;
+  bikeCounters: boolean;
+  events: boolean;
   baustellen: boolean;
   autobahn: boolean;
   water: boolean;

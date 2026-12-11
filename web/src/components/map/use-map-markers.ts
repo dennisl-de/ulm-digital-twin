@@ -23,6 +23,7 @@ export function useMapMarkers({
   markersRef,
   origin,
   destination,
+  displayRoute,
   layers,
   rankedParking,
   selectedGarageId,
@@ -30,6 +31,7 @@ export function useMapMarkers({
   setInspectedRoadwork,
   setInspectedAutobahn,
   onSelectGarage,
+  onSelectPoint,
   snapshot,
   routeRoadworks,
   setInspectedGauge,
@@ -41,6 +43,7 @@ export function useMapMarkers({
   markersRef: RefObject<maplibregl.Marker[]>;
   origin: OriginPoint | null;
   destination: RouteDestination;
+  displayRoute: boolean;
   layers: MapLayerVisibility;
   rankedParking: RankedParking[];
   selectedGarageId: string | null;
@@ -48,6 +51,7 @@ export function useMapMarkers({
   setInspectedRoadwork: Dispatch<SetStateAction<RoadworkFeature | null>>;
   setInspectedAutobahn: Dispatch<SetStateAction<AutobahnIncident | null>>;
   onSelectGarage: (garageId: string | null) => void;
+  onSelectPoint: TwinMap3DProps["onSelectPoint"];
   snapshot: TwinSnapshot;
   routeRoadworks: RoadworkFeature[];
   setInspectedGauge: Dispatch<SetStateAction<FloodGauge | null>>;
@@ -75,7 +79,7 @@ export function useMapMarkers({
     };
 
     // Start & Ziel pins only show when user actively chose a Start point (or custom non-default Ziel)
-    const showDestPin = Boolean(origin) || destination.kind !== 'preset';
+    const showDestPin = displayRoute && (Boolean(origin) || destination.kind !== 'preset');
     if (showDestPin) {
       const destEl = document.createElement('div');
       destEl.className = 'flex flex-col items-center pointer-events-none select-none';
@@ -89,7 +93,7 @@ export function useMapMarkers({
       addMarker(destEl, destination.lon, destination.lat, 'bottom');
     }
 
-    if (origin) {
+    if (displayRoute && origin) {
       const origEl = document.createElement('div');
       origEl.className = 'flex flex-col items-center pointer-events-none select-none';
       origEl.innerHTML = `
@@ -126,6 +130,7 @@ export function useMapMarkers({
           cursor:pointer;
           z-index:${isSelected ? '20' : '5'};
         `;
+        btn.setAttribute('aria-label', `Parkhaus: ${f.name}`);
         if (f.hasRealtime && f.vacant !== null) {
           btn.innerHTML = `${mapIconSvg('parking')}<span style="opacity:0.92;">${f.vacant}</span>`;
         } else {
@@ -134,6 +139,7 @@ export function useMapMarkers({
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
+          onSelectPoint(null);
           setInspectedRoadwork(null);
           setInspectedAutobahn(null);
           onSelectGarage(f.id);
@@ -165,9 +171,11 @@ export function useMapMarkers({
         `;
         btn.innerHTML = mapIconSvg(isClosure ? 'warning' : 'roadwork');
         btn.append(rw.road);
+        btn.setAttribute('aria-label', `Baustelle: ${rw.road}`);
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
+          onSelectPoint(null);
           onSelectGarage(null);
           setInspectedAutobahn(null);
           setInspectedGauge(null);
@@ -196,6 +204,7 @@ export function useMapMarkers({
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
+          onSelectPoint(null);
           onSelectGarage(null);
           setInspectedRoadwork(null);
           setInspectedAutobahn(inc);
@@ -218,11 +227,14 @@ export function useMapMarkers({
           box-shadow:0 4px 16px rgba(2,132,199,0.45);
           font-size:11px;font-weight:800;cursor:pointer;white-space:nowrap;
         `;
+        btn.setAttribute('aria-label', `Pegel: ${g.name}`);
         btn.innerHTML = `<span></span><span style="background:rgba(0,0,0,0.22);padding:1px 5px;border-radius:99px;font-family:monospace;">MS ${g.lhpClass}</span>`;
-        btn.firstElementChild!.textContent = `💧 ${g.name}`;
+        btn.firstElementChild!.innerHTML = mapIconSvg('gauge');
+        btn.title = g.name;
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
+          onSelectPoint(null);
           setInspectedRoadwork(null);
           setInspectedGauge(g);
         });
@@ -255,6 +267,7 @@ export function useMapMarkers({
         btn.addEventListener('click', (ev) => {
           if (pickModeRef.current) return;
           ev.stopPropagation();
+          onSelectPoint(null);
           setInspectedRoadwork(null);
           setInspectedAir(s);
         });
@@ -290,6 +303,8 @@ export function useMapMarkers({
     destination,
     origin,
     selectedGarageId,
+    displayRoute,
+    onSelectPoint,
     routeRoadworks,
     aircraft,
     onSelectGarage,

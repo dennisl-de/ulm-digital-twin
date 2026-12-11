@@ -1,16 +1,8 @@
 import type { ParkingFacility, TransitDeparture } from '@/lib/types';
-import { Car, Layers, Leaf, Waves } from 'lucide-react';
 
 export type MobilitySubTab = 'pulse' | 'parking' | 'swu' | 'roads';
 export type SortMode = 'recommended' | 'vacant' | 'nearest' | 'fastest';
 export type RoadFilter = 'all' | 'closures' | 'autobahn';
-
-export const domainNavItems = [
-  { id: 'mobility', label: 'Mobilität', icon: Car },
-  { id: 'water', label: 'Donau', icon: Waves },
-  { id: 'climate', label: 'Klima', icon: Leaf },
-  { id: 'mining', label: 'Mining', icon: Layers },
-] as const;
 
 export function statusPill(f: ParkingFacility, dark: boolean) {
   switch (f.status) {

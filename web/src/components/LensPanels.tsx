@@ -1,6 +1,6 @@
 'use client';
 
-import type { MapTheme, TwinSnapshot } from '@/lib/types';
+import type { FloodGauge, MapTheme, TwinSnapshot } from '@/lib/types';
 import {
   Activity,
   AlertCircle,
@@ -40,10 +40,14 @@ export function WaterLensPanel({
   snapshot,
   theme,
   onFlyTo,
+  onInspectGauge,
+  onInspectHnd,
 }: {
   snapshot: TwinSnapshot;
   theme: MapTheme;
   onFlyTo: (lat: number, lon: number, zoom?: number) => void;
+  onInspectGauge: (gauge: FloodGauge) => void;
+  onInspectHnd: (id: string) => void;
 }) {
   const dark = theme === 'dark';
   const hasWarnings = snapshot.floodGauges.length > 0;
@@ -163,8 +167,7 @@ export function WaterLensPanel({
           {snapshot.floodGauges.map((g) => (
             <div
               key={g.id}
-              onClick={() => onFlyTo(g.lat, g.lon, 14.5)}
-              className={`cursor-pointer rounded-xl border p-3 transition ${
+              className={`rounded-xl border p-3 transition ${
                 dark
                   ? 'border-slate-800 bg-slate-800/60 hover:border-teal-500/50'
                   : 'border-[#edf1f2] bg-[#f8fafa] hover:border-[#b6dbd5] hover:bg-white'
@@ -174,9 +177,10 @@ export function WaterLensPanel({
                 <div>
                   <div className="flex items-center gap-1.5">
                     <Droplets className="h-3.5 w-3.5 text-[#0f6258]" />
-                    <span className="text-xs font-bold">
+                    <button type="button" className="text-left text-xs font-bold underline"
+                      onClick={() => onInspectGauge(g)}>
                       {g.name} ({g.water})
-                    </span>
+                    </button>
                     <span
                       className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
                         dark
@@ -235,8 +239,8 @@ export function WaterLensPanel({
           {hndOnly.map((reading) => (
             <div key={reading.id} className="rounded-xl border border-slate-400/30 p-3 text-xs">
               <div className="flex items-start justify-between gap-2 font-semibold">
-                <a href={reading.stationUrl} target="_blank" rel="noopener noreferrer"
-                  className="underline">{reading.name} ({reading.water})</a>
+                <button type="button" onClick={() => onInspectHnd(reading.id)}
+                  className="text-left underline">{reading.name} ({reading.water})</button>
                 <span className="tabular-nums">{gaugeValues(reading.waterLevelCm, reading.dischargeM3s)}</span>
               </div>
               <p className="mt-1 text-[11px] opacity-75">Stand {reading.measuredAtText} · HND Bayern</p>

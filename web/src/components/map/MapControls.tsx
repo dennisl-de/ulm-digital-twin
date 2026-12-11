@@ -39,7 +39,7 @@ export function MapControls({
   return (
     <>
     {/* Top-Left: Subtle Camera Presets + 3D & Street View Pills */}
-    <div className="pointer-events-none absolute top-3 left-3 z-10 flex flex-wrap items-center gap-1.5 pr-36">
+    <div className="pointer-events-none absolute top-3 left-3 z-10 flex items-center gap-1.5">
       <button
         type="button"
         onClick={() => setIs3D((v) => !v)}
@@ -77,31 +77,9 @@ export function MapControls({
         }
       >
         <Eye className="h-3.5 w-3.5" />
-        <span>Street View</span>
+        <span className="sr-only">Street View</span>
       </button>
 
-      <div
-        className={`pointer-events-auto hidden items-center gap-0.5 rounded-xl border p-1 shadow-[0_3px_12px_rgba(15,23,42,0.09)] backdrop-blur md:flex ${
-          dark
-            ? 'border-slate-700/80 bg-slate-900/90'
-            : 'border-[#dfe5e7] bg-white/95'
-        }`}
-      >
-        {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => handleCameraPreset(id)}
-            className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-              dark
-                ? 'text-slate-200 hover:bg-slate-800 hover:text-teal-300'
-                : 'text-[#3b4b52] hover:bg-[#ebf5f3] hover:text-[#0f6258]'
-            }`}
-          >
-            {CAMERA_PRESETS[id].label}
-          </button>
-        ))}
-      </div>
     </div>
 
     {/* Top-Right: Crisp White Layer Pill (just above MapLibre NavigationControl) */}
@@ -109,6 +87,8 @@ export function MapControls({
       <button
         type="button"
         onClick={() => setLayerDrawerOpen((v) => !v)}
+        aria-label="Kartenebenen und Ansichten"
+        aria-expanded={layerDrawerOpen}
         className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold shadow-[0_4px_16px_rgba(15,23,42,0.10)] backdrop-blur transition ${
           layerDrawerOpen
             ? 'border-[#0f6258] bg-[#0f6258] text-white'
@@ -118,7 +98,7 @@ export function MapControls({
         }`}
       >
         <Layers className="h-4 w-4" />
-        <span>Layer</span>
+        <span className="sr-only">Kartenebenen</span>
         <span
           className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
             layerDrawerOpen
@@ -139,7 +119,7 @@ export function MapControls({
 
       {layerDrawerOpen && (
         <div
-          className={`absolute top-full right-0 z-30 mt-2 w-64 rounded-2xl border p-3 shadow-2xl backdrop-blur-md ${
+          className={`absolute top-full right-0 z-30 mt-2 max-h-[calc(100dvh-11rem)] w-64 overflow-y-auto rounded-2xl border p-3 shadow-2xl backdrop-blur-md ${
             dark
               ? 'border-slate-700 bg-slate-950/95 text-slate-100'
               : 'border-[#dfe5e7] bg-white/98 text-[#142024]'
@@ -173,6 +153,26 @@ export function MapControls({
                   key: 'evChargers',
                   label: 'E-Ladesäulen',
                   badge: snapshot.evChargers ? `${snapshot.evChargers.totalLocations}` : '–',
+                },
+                {
+                  key: 'sharing',
+                  label: 'Sharing',
+                  badge: `${snapshot.sharing?.stations.length ?? 0}`,
+                },
+                {
+                  key: 'transit',
+                  label: 'Bus & Bahn',
+                  badge: `${snapshot.transit.hubs.length}`,
+                },
+                {
+                  key: 'bikeCounters',
+                  label: 'Fahrradzähler',
+                  badge: `${snapshot.bikeCounters?.filter((counter) => counter.lat != null && counter.lon != null).length ?? 0}`,
+                },
+                {
+                  key: 'events',
+                  label: 'Veranstaltungen',
+                  badge: `${snapshot.cityEvents?.length ?? 0}`,
                 },
                 {
                   key: 'baustellen',
@@ -250,7 +250,18 @@ export function MapControls({
               );
             })}
           </div>
-        </div>
+          <details className="mt-2 border-t border-slate-400/30 pt-2 text-xs">
+          <summary className="cursor-pointer font-semibold">Kameraansichten</summary>
+          <div className="mt-2 flex flex-wrap gap-1">
+            {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((id) => (
+              <button type="button" key={id} onClick={() => handleCameraPreset(id)}
+                className="rounded-lg border border-slate-400/30 px-2 py-1 hover:bg-teal-500/15">
+                {CAMERA_PRESETS[id].label}
+              </button>
+            ))}
+          </div>
+        </details>
+      </div>
       )}
     </div>
     </>
