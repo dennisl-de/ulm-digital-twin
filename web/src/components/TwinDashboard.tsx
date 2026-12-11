@@ -21,7 +21,7 @@ import type {
 } from '@/lib/types';
 import { DestinationPicker, destinationFromPreset } from '@/components/DestinationPicker';
 import { OriginPicker } from '@/components/OriginPicker';
-import { ArrowLeftRight } from 'lucide-react';
+import { Activity, ArrowLeftRight, ChevronDown } from 'lucide-react';
 import { buildMapPoints, layersForFocus, type MapFocus } from '@/lib/map/focus';
 import { TwinMap3D, type MapFlyTarget } from '@/components/TwinMap3D';
 import type { MobilitySubTab, SortMode, RoadFilter } from './dashboard/dashboard-display';
@@ -427,6 +427,12 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
     setMobileView('map');
   };
 
+  const openCityPulse = () => {
+    applyFocus('overview');
+    setSelectedGarageId(null);
+    openMobilePanel('city-pulse');
+  };
+
   const browseTab = (tab: MobilitySubTab) => {
     applyFocus(tab === 'parking' ? 'parking' : tab === 'swu' ? 'transit'
       : tab === 'roads' ? 'roads' : 'overview');
@@ -448,6 +454,7 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
   const topicDetails = focus === 'electric' || focus === 'bikes' || focus === 'events';
   const displayRoute = focus === 'overview' || focus === 'parking';
   const closeDetails = () => setMobileView('map');
+  const cityPulseOpen = mobileView === 'panel' && focus === 'overview' && lens === 'mobility';
 
   return (
     <div
@@ -580,6 +587,19 @@ export function TwinDashboard({ initialSnapshot }: TwinDashboardProps) {
           </DetailDrawer>
         )}
         <section aria-label="Interaktive Stadtkarte" className="relative h-full w-full">
+          {(mobileView === 'map' || cityPulseOpen) && !pickMode && (
+            <button type="button" onClick={cityPulseOpen ? closeDetails : openCityPulse}
+              aria-controls="map-focus-details" aria-expanded={cityPulseOpen}
+              className="absolute top-3 left-1/2 z-20 flex min-h-10 -translate-x-1/2 items-center gap-2
+                whitespace-nowrap rounded-full border border-white/30 bg-teal-800 px-3.5 py-2 text-sm
+                font-semibold text-white shadow-lg transition hover:bg-teal-700
+                focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-600 sm:px-5">
+              <Activity className="size-4" aria-hidden="true" />
+              City-Pulse
+              <ChevronDown className={`size-3.5 opacity-80 ${cityPulseOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
+            </button>
+          )}
+
           <TwinMap3D
             snapshot={snapshot}
             focus={focus}

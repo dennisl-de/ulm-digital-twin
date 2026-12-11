@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import {
   Bike, Bus, CalendarDays, CircleParking, Construction, Database, Droplets,
-  Info, Layers, Map, Moon, Navigation, RefreshCw, Sun, ThermometerSun, X, Zap,
+  Info, Layers, Moon, Navigation, RefreshCw, Sun, ThermometerSun, X, Zap,
 } from 'lucide-react';
 import type { MapFocus } from '@/lib/map/focus';
 import type { MapTheme } from '@/lib/types';
@@ -9,7 +9,6 @@ import { AlertBanner } from './AlertBanner';
 import type { TwinSnapshot } from '@/lib/types';
 
 const topics = [
-  { id: 'overview', label: 'Übersicht', icon: Map },
   { id: 'parking', label: 'Parken', icon: CircleParking },
   { id: 'roads', label: 'Baustellen', icon: Construction },
   { id: 'transit', label: 'Bus & Bahn', icon: Bus },
@@ -21,7 +20,7 @@ const topics = [
 ] as const;
 
 export function focusLabel(focus: MapFocus) {
-  return topics.find(({ id }) => id === focus)?.label ?? 'Übersicht';
+  return topics.find(({ id }) => id === focus)?.label ?? 'City-Pulse';
 }
 
 const themes: MapTheme[] = ['daylight', 'dark', 'satellite'];
@@ -54,12 +53,12 @@ export function TopNavBar({
   return (
     <header className={`relative z-30 shrink-0 border-b ${dark ? 'border-slate-800 bg-slate-950' : 'border-slate-200 bg-white'}`}>
       <div className="flex items-center justify-between gap-2 px-3 py-2 sm:px-4">
-        <Link href="/" className="flex min-w-0 items-center gap-2 text-sm font-bold sm:text-base"
-          aria-label="Donau-Zwilling Startseite">
+        <Link href="/" className="flex min-w-0 items-center gap-2 text-xs leading-tight font-bold sm:text-base"
+          aria-label="Ulm & Neu-Ulm Twin · 3D-Stadt">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-teal-800 text-white"><Layers size={17} /></span>
-          <span className="truncate">Donau-Zwilling</span>
+          <span>Ulm &amp; Neu-Ulm Twin</span>
         </Link>
-        <div className="flex shrink-0 gap-1">
+        <div className="flex shrink-0 gap-1 [&>button]:max-sm:size-9">
           <button className={base} onClick={openRouting} aria-label="Route planen" title="Route planen">
             <Navigation size={17} />
           </button>
@@ -73,15 +72,17 @@ export function TopNavBar({
           <button className={base} onClick={refresh} disabled={refreshing} aria-label="Daten aktualisieren" title="Daten aktualisieren">
             <RefreshCw size={17} className={refreshing ? 'animate-spin' : undefined} />
           </button>
-          <button className={`${base} ${detailsOpen ? '!border-teal-700 !bg-teal-800 !text-white' : ''}`}
-            onClick={toggleDetails} aria-expanded={detailsOpen} aria-controls="map-focus-details"
-            aria-label={detailsOpen ? 'Details schließen' : `Details zu ${focusLabel(focus)}`}
-            title={detailsOpen ? 'Details schließen' : 'Details einblenden'}>
-            {detailsOpen ? <X size={18} /> : <Info size={18} />}
-          </button>
+          {focus !== 'overview' && (
+            <button type="button" className={`${base} ${detailsOpen ? '!border-teal-700 !bg-teal-800 !text-white' : ''}`}
+              onClick={toggleDetails} aria-expanded={detailsOpen} aria-controls="map-focus-details"
+              aria-label={detailsOpen ? 'Details schließen' : `Details zu ${focusLabel(focus)}`}
+              title={detailsOpen ? 'Details schließen' : 'Details einblenden'}>
+              {detailsOpen ? <X size={18} /> : <Info size={18} />}
+            </button>
+          )}
         </div>
       </div>
-      <nav aria-label="Kartenthemen" className="grid grid-cols-9 gap-1 px-3 pb-2 sm:flex sm:flex-wrap sm:px-4">
+      <nav aria-label="Kartenthemen" className="grid grid-cols-8 gap-1 px-3 pb-2 sm:flex sm:flex-wrap sm:px-4">
         {topics.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" className={`${base} !w-full gap-1.5 sm:!w-auto sm:px-3 ${focus === id
             ? '!border-teal-700 !bg-teal-800 !text-white' : ''}`}
