@@ -9,10 +9,8 @@ export const ESRI_IMAGERY_TILES =
 export const MAPILLARY_TOKEN = (process.env.NEXT_PUBLIC_MAPILLARY_TOKEN ?? '').trim();
 
 // Official basemap.de 3D LoD2 buildings (BKG, dl-de/by-2-0) — free, no key.
-export const BASEMAP_DE_3D_SCRIPT_URL =
-  'https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/Maplibre3DTiles.js';
 export const BASEMAP_DE_LOD2_URL =
-  'https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_3857_null.json';
+  'https://sgx.geodatenzentrum.de/gdz_basemapde_3d_gebaeude/lod2_4326_null.json';
 export const LOD2_LAYER_ID = 'basemap-de-lod2-buildings';
 export const LOD2_MIN_ZOOM = 15.0;
 export const LOD2_COLORS: Record<MapTheme, { wall: string; roof: string; bridge: string }> = {

@@ -13,6 +13,10 @@
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.2",
+    "@deck.gl/geo-layers": "^9.4.2",
+    "@deck.gl/maplibre": "^9.4.2",
+    "@loaders.gl/3d-tiles": "^4.5.5",
     "lucide-react": "^0.511.0",
     "mapillary-js": "^4.1.2",
     "maplibre-gl": "^5.6.0",
