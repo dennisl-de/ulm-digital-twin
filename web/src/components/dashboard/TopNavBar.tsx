@@ -24,7 +24,7 @@ export function focusLabel(focus: MapFocus) {
 }
 
 const themes: MapTheme[] = ['daylight', 'dark', 'satellite'];
-const themeLabels: Record<MapTheme, string> = { daylight: 'Hell', dark: 'Dunkel', satellite: 'Satellit' };
+const themeLabels: Record<MapTheme, string> = { daylight: 'Hell', dark: 'Dunkel', satellite: 'Luftbild' };
 
 export function TopNavBar({
   focus, selectFocus, detailsOpen, toggleDetails, openRouting, openArchive,

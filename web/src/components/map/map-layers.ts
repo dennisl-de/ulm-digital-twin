@@ -2,6 +2,10 @@ import type { Map, StyleSpecification } from 'maplibre-gl';
 import type { MapTheme, RoadworkFeature, RouteProfile } from '@/lib/types';
 import {
   AWS_TERRARIUM_TILES,
+  DOP20_BW_WMS_TILES,
+  DOP20_BY_WMS_TILES,
+  DOP20_MAX_ZOOM,
+  DOP20_MIN_ZOOM,
   ESRI_IMAGERY_TILES,
   MAPILLARY_TOKEN,
   PROFILE_COLORS,
@@ -94,6 +98,47 @@ function createSatellite3DStyle(base: StyleSpecification): StyleSpecification {
       maxzoom: 18,
       attribution: 'Imagery © Esri — Maxar, Earthstar Geographics',
     },
+    'dop20-bayern': {
+      type: 'raster',
+      tiles: [DOP20_BY_WMS_TILES],
+      tileSize: 256,
+      minzoom: DOP20_MIN_ZOOM,
+      maxzoom: DOP20_MAX_ZOOM,
+      attribution: '© Bayerische Vermessungsverwaltung, CC BY 4.0',
+    },
+    'dop20-bw': {
+      type: 'raster',
+      tiles: [DOP20_BW_WMS_TILES],
+      tileSize: 256,
+      minzoom: DOP20_MIN_ZOOM,
+      maxzoom: DOP20_MAX_ZOOM,
+      attribution: '© LGL-BW, dl-de/by-2-0',
+    },
+  };
+
+  const esriWorldLayer: StyleSpecification['layers'][number] = {
+    id: 'esri-world-imagery',
+    type: 'raster',
+    source: 'esri-imagery',
+    paint: {
+      'raster-opacity': 1,
+      'raster-saturation': 0.08,
+      'raster-contrast': 0.06,
+    },
+  };
+  const dop20BayernLayer: StyleSpecification['layers'][number] = {
+    id: 'dop20-bayern-imagery',
+    type: 'raster',
+    source: 'dop20-bayern',
+    minzoom: DOP20_MIN_ZOOM,
+    paint: { 'raster-opacity': 1 },
+  };
+  const dop20BwLayer: StyleSpecification['layers'][number] = {
+    id: 'dop20-bw-imagery',
+    type: 'raster',
+    source: 'dop20-bw',
+    minzoom: DOP20_MIN_ZOOM,
+    paint: { 'raster-opacity': 1 },
   };
 
   const keptLayers: StyleSpecification['layers'] = [];
@@ -106,16 +151,7 @@ function createSatellite3DStyle(base: StyleSpecification): StyleSpecification {
         ...layer,
         paint: { ...(layer.paint ?? {}), 'background-color': '#070d18' },
       });
-      keptLayers.push({
-        id: 'esri-world-imagery',
-        type: 'raster',
-        source: 'esri-imagery',
-        paint: {
-          'raster-opacity': 1,
-          'raster-saturation': 0.08,
-          'raster-contrast': 0.06,
-        },
-      });
+      keptLayers.push(esriWorldLayer, dop20BayernLayer, dop20BwLayer);
       insertedSatellite = true;
       continue;
     }
@@ -169,11 +205,9 @@ function createSatellite3DStyle(base: StyleSpecification): StyleSpecification {
   }
 
   if (!insertedSatellite) {
-    keptLayers.unshift({
-      id: 'esri-world-imagery',
-      type: 'raster',
-      source: 'esri-imagery',
-    });
+    keptLayers.unshift(dop20BwLayer);
+    keptLayers.unshift(dop20BayernLayer);
+    keptLayers.unshift(esriWorldLayer);
   }
 
   cloned.layers = keptLayers;
