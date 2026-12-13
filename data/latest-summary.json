@@ -1,41 +1,41 @@
 {
-  "generatedAtIso": "2026-12-12T23:55:38.977182Z",
+  "generatedAtIso": "2026-12-13T13:05:24.177960Z",
   "archiveStats": {
-    "totalSnapshots": 13,
-    "parkingRows": 169,
-    "transitRows": 117,
-    "environmentRows": 13,
+    "totalSnapshots": 14,
+    "parkingRows": 181,
+    "transitRows": 126,
+    "environmentRows": 14,
     "firstSnapshotIso": "2026-12-07T09:02:00Z",
-    "lastSnapshotIso": "2026-12-12T23:55:00Z",
-    "totalParquetBytes": 27999,
+    "lastSnapshotIso": "2026-12-13T13:05:00Z",
+    "totalParquetBytes": 28571,
     "files": [
       {
         "path": "2026-12/autobahn.parquet",
-        "bytes": 2965
+        "bytes": 2975
       },
       {
         "path": "2026-12/climate.parquet",
-        "bytes": 3454
+        "bytes": 3796
       },
       {
         "path": "2026-12/environment.parquet",
-        "bytes": 6768
+        "bytes": 6805
       },
       {
         "path": "2026-12/parking.parquet",
-        "bytes": 4292
+        "bytes": 4374
       },
       {
         "path": "2026-12/river_gauges.parquet",
-        "bytes": 2970
+        "bytes": 2989
       },
       {
         "path": "2026-12/roadworks_stats.parquet",
-        "bytes": 1899
+        "bytes": 1904
       },
       {
         "path": "2026-12/transit.parquet",
-        "bytes": 5651
+        "bytes": 5728
       }
     ]
   },
@@ -44,110 +44,110 @@
     "transit": "ok",
     "weather": "ok",
     "lhp_flood": "ok",
-    "autobahn": "ok",
     "datenhub_ulm": "ok",
+    "autobahn": "ok",
     "air_quality": "ok"
   },
   "swuMining": {
     "ulm": {
-      "avgPunctualPct": 67.0,
-      "avgDelaySec": 72.7,
-      "busAvgDelaySec": 69.4
+      "avgPunctualPct": 69.0,
+      "avgDelaySec": 68.2,
+      "busAvgDelaySec": 64.7
     },
     "neuUlm": {
-      "avgPunctualPct": 73.2,
-      "avgDelaySec": 65.3,
-      "busAvgDelaySec": 65.3
+      "avgPunctualPct": 74.6,
+      "avgDelaySec": 61.4,
+      "busAvgDelaySec": 61.4
     },
     "hubs": [
       {
         "stopCode": "THEA",
         "stopName": "Theater",
         "city": "ulm",
-        "samples": 12,
-        "avgPunctualPct": 64.2,
-        "avgDelaySec": 99.4,
-        "busAvgDelaySec": 103.8,
+        "samples": 13,
+        "avgPunctualPct": 66.2,
+        "avgDelaySec": 92.8,
+        "busAvgDelaySec": 96.8,
         "maxDelaySec": 2515
       },
       {
         "stopCode": "EHI",
         "stopName": "Ehinger Tor",
         "city": "ulm",
-        "samples": 12,
-        "avgPunctualPct": 60.0,
-        "avgDelaySec": 99.4,
-        "busAvgDelaySec": 107.4,
+        "samples": 13,
+        "avgPunctualPct": 63.1,
+        "avgDelaySec": 92.5,
+        "busAvgDelaySec": 99.1,
         "maxDelaySec": 2256
       },
       {
         "stopCode": "ZUP",
         "stopName": "Neu-Ulm ZUP",
         "city": "neu-ulm",
-        "samples": 11,
-        "avgPunctualPct": 61.8,
-        "avgDelaySec": 89.9,
-        "busAvgDelaySec": 89.9,
+        "samples": 12,
+        "avgPunctualPct": 64.2,
+        "avgDelaySec": 84.4,
+        "busAvgDelaySec": 84.4,
         "maxDelaySec": 886
       },
       {
         "stopCode": "HONU",
         "stopName": "Hochschule Neu-Ulm",
         "city": "neu-ulm",
-        "samples": 11,
-        "avgPunctualPct": 69.6,
-        "avgDelaySec": 86.1,
-        "busAvgDelaySec": 86.1,
+        "samples": 12,
+        "avgPunctualPct": 71.3,
+        "avgDelaySec": 80.9,
+        "busAvgDelaySec": 80.9,
         "maxDelaySec": 886
       },
       {
         "stopCode": "HBF",
         "stopName": "Hauptbahnhof",
         "city": "ulm",
-        "samples": 12,
-        "avgPunctualPct": 58.3,
-        "avgDelaySec": 80.2,
-        "busAvgDelaySec": 89.0,
-        "maxDelaySec": 428
-      },
-      {
-        "stopCode": "RATH",
-        "stopName": "Rathaus Ulm",
-        "city": "ulm",
-        "samples": 11,
-        "avgPunctualPct": 65.5,
-        "avgDelaySec": 60.2,
-        "busAvgDelaySec": 60.2,
+        "samples": 13,
+        "avgPunctualPct": 60.8,
+        "avgDelaySec": 75.0,
+        "busAvgDelaySec": 82.7,
         "maxDelaySec": 428
       },
       {
         "stopCode": "WBPL",
         "stopName": "Willy-Brandt-Platz",
         "city": "ulm",
-        "samples": 12,
-        "avgPunctualPct": 70.8,
-        "avgDelaySec": 59.3,
-        "busAvgDelaySec": 31.0,
+        "samples": 13,
+        "avgPunctualPct": 72.3,
+        "avgDelaySec": 56.5,
+        "busAvgDelaySec": 30.1,
         "maxDelaySec": 2515
+      },
+      {
+        "stopCode": "RATH",
+        "stopName": "Rathaus Ulm",
+        "city": "ulm",
+        "samples": 12,
+        "avgPunctualPct": 67.5,
+        "avgDelaySec": 56.3,
+        "busAvgDelaySec": 56.3,
+        "maxDelaySec": 428
       },
       {
         "stopCode": "UNIS",
         "stopName": "Universität Süd",
         "city": "ulm",
-        "samples": 12,
-        "avgPunctualPct": 83.3,
-        "avgDelaySec": 36.6,
-        "busAvgDelaySec": 25.9,
+        "samples": 13,
+        "avgPunctualPct": 83.8,
+        "avgDelaySec": 34.9,
+        "busAvgDelaySec": 23.9,
         "maxDelaySec": 437
       },
       {
         "stopCode": "PETR",
         "stopName": "Petrusplatz (NU)",
         "city": "neu-ulm",
-        "samples": 11,
+        "samples": 12,
         "avgPunctualPct": 88.2,
-        "avgDelaySec": 19.9,
-        "busAvgDelaySec": 19.9,
+        "avgDelaySec": 18.9,
+        "busAvgDelaySec": 18.9,
         "maxDelaySec": 346
       }
     ]
@@ -158,7 +158,7 @@
       "name": "Kornhaus",
       "source": "parken-in-ulm",
       "total": 70,
-      "samples": 13,
+      "samples": 14,
       "avgOccupancyPct": 100.0,
       "maxOccupancyPct": 100,
       "minVacant": 0
@@ -168,8 +168,8 @@
       "name": "Theater",
       "source": "parken-in-ulm",
       "total": 74,
-      "samples": 13,
-      "avgOccupancyPct": 100.0,
+      "samples": 14,
+      "avgOccupancyPct": 92.9,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -184,32 +184,32 @@
       "minVacant": 10
     },
     {
-      "garageId": "mbw-45806",
-      "name": "Ulm (Lehr) B10",
-      "source": "mobidata-bw",
-      "total": 96,
-      "samples": 13,
-      "avgOccupancyPct": 69.6,
-      "maxOccupancyPct": 80,
-      "minVacant": 19
-    },
-    {
       "garageId": "ulm-1",
       "name": "Am Rathaus",
       "source": "parken-in-ulm",
       "total": 558,
-      "samples": 13,
-      "avgOccupancyPct": 68.7,
+      "samples": 14,
+      "avgOccupancyPct": 70.6,
       "maxOccupancyPct": 100,
       "minVacant": 0
+    },
+    {
+      "garageId": "mbw-45806",
+      "name": "Ulm (Lehr) B10",
+      "source": "mobidata-bw",
+      "total": 96,
+      "samples": 14,
+      "avgOccupancyPct": 68.9,
+      "maxOccupancyPct": 80,
+      "minVacant": 19
     },
     {
       "garageId": "ulm-2",
       "name": "Salzstadel",
       "source": "parken-in-ulm",
       "total": 511,
-      "samples": 13,
-      "avgOccupancyPct": 66.8,
+      "samples": 14,
+      "avgOccupancyPct": 65.7,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -218,8 +218,8 @@
       "name": "CCU Nord",
       "source": "parken-in-ulm",
       "total": 400,
-      "samples": 13,
-      "avgOccupancyPct": 61.7,
+      "samples": 14,
+      "avgOccupancyPct": 64.4,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -228,8 +228,8 @@
       "name": "Fischerviertel",
       "source": "parken-in-ulm",
       "total": 371,
-      "samples": 13,
-      "avgOccupancyPct": 56.6,
+      "samples": 14,
+      "avgOccupancyPct": 57.9,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -238,8 +238,8 @@
       "name": "Am Bahnhof",
       "source": "parken-in-ulm",
       "total": 551,
-      "samples": 13,
-      "avgOccupancyPct": 56.2,
+      "samples": 14,
+      "avgOccupancyPct": 55.6,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -248,8 +248,8 @@
       "name": "CCU Süd",
       "source": "parken-in-ulm",
       "total": 234,
-      "samples": 13,
-      "avgOccupancyPct": 52.1,
+      "samples": 14,
+      "avgOccupancyPct": 50.1,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -258,8 +258,8 @@
       "name": "Deutschhaus",
       "source": "parken-in-ulm",
       "total": 596,
-      "samples": 13,
-      "avgOccupancyPct": 51.2,
+      "samples": 14,
+      "avgOccupancyPct": 49.9,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -268,8 +268,8 @@
       "name": "Frauenstraße",
       "source": "parken-in-ulm",
       "total": 770,
-      "samples": 13,
-      "avgOccupancyPct": 43.2,
+      "samples": 14,
+      "avgOccupancyPct": 42.6,
       "maxOccupancyPct": 100,
       "minVacant": 0
     },
@@ -278,8 +278,8 @@
       "name": "Sedelhöfe",
       "source": "parken-in-ulm",
       "total": 676,
-      "samples": 13,
-      "avgOccupancyPct": 30.2,
+      "samples": 14,
+      "avgOccupancyPct": 29.4,
       "maxOccupancyPct": 100,
       "minVacant": 0
     }
@@ -426,6 +426,17 @@
       "tempC": -1.8,
       "roadSurfaceTempC": -4.4,
       "pm25Mean": 9.4,
+      "lhpMaxClass": 0
+    },
+    {
+      "timestampIso": "2026-12-13T13:05:00Z",
+      "totalVacant": 2384,
+      "openOccupancyPct": 46,
+      "avgDelaySec": 15.9,
+      "busAvgDelaySec": 13.8,
+      "tempC": 3.3,
+      "roadSurfaceTempC": 1.7,
+      "pm25Mean": 19.3,
       "lhpMaxClass": 0
     }
   ]
