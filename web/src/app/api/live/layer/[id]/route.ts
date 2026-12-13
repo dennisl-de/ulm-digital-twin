@@ -4,8 +4,10 @@ import { fetchChargingLayer, fetchFuelLayer, fetchParkingLayer } from '@/lib/fee
 import {
   fetchAirLayer,
   fetchAirspaceLayer,
+  fetchBikesLayer,
   fetchIotLayer,
   fetchRoadworksLayer,
+  fetchTrafficLayer,
   fetchWaterLayer,
   fetchWeatherLayer,
 } from '@/lib/feeds/environment';
@@ -13,9 +15,11 @@ import {
 export const dynamic = 'force-dynamic';
 
 const LayerParamSchema = z.enum([
+  'traffic',
   'parking',
   'fuel',
   'charging',
+  'bikes',
   'water',
   'air',
   'weather',
@@ -35,9 +39,11 @@ export async function GET(
   }
 
   const loaders = {
+    traffic: fetchTrafficLayer,
     parking: fetchParkingLayer,
     fuel: fetchFuelLayer,
     charging: fetchChargingLayer,
+    bikes: fetchBikesLayer,
     water: fetchWaterLayer,
     air: fetchAirLayer,
     weather: fetchWeatherLayer,
@@ -47,7 +53,7 @@ export async function GET(
   } as const;
 
   const data = await loaders[parsed.data]();
-  const maxAge = parsed.data === 'airspace' ? 15 : 45;
+  const maxAge = parsed.data === 'airspace' || parsed.data === 'traffic' ? 20 : 45;
   return NextResponse.json(data, {
     headers: { 'Cache-Control': `public, s-maxage=${maxAge}, stale-while-revalidate=60` },
   });

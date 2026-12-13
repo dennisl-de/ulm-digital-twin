@@ -2,11 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Database, Download, Flame, ParkingCircle, TrainFront, Wind } from 'lucide-react';
+import { ArrowLeft, Flame, Fuel, ParkingCircle, TrainFront, Wind } from 'lucide-react';
 import { DonutGauge, Sparkline, occupancyColor } from '@/components/KpiPrimitives';
 import type { AnalyticsPayload } from '@/lib/types';
 
-type TabId = 'overview' | 'parking' | 'transit' | 'env' | 'archive';
+type TabId = 'overview' | 'parking' | 'transit' | 'fuel' | 'env';
 type RangeId = '24h' | '7d' | 'all';
 
 interface ChartPoint {
@@ -60,7 +60,7 @@ function InteractiveLineChart({
       <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
         <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">{title}</div>
         <div className="mt-6 text-center text-xs text-slate-400">
-          Sammelt Zeitreihen-Punkte (alle 30 Min via UlmMining) …
+          Zeitreihe wächst automatisch alle 30 Minuten …
         </div>
       </div>
     );
@@ -119,7 +119,6 @@ function InteractiveLineChart({
             setHoverIdx(Math.round(ratio * (points.length - 1)));
           }}
         >
-          {/* Horizontal grid lines */}
           {[0, 0.5, 1].map((t) => {
             const y = padT + t * (h - padT - padB);
             const labelVal = Math.round(maxVal - t * span);
@@ -132,8 +131,6 @@ function InteractiveLineChart({
               </g>
             );
           })}
-
-          {/* Area + Line */}
           <polygon points={areaCoords} fill={color} fillOpacity={0.11} />
           <polyline
             points={lineCoords}
@@ -143,8 +140,6 @@ function InteractiveLineChart({
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-
-          {/* Interactive crosshair + active point */}
           <line
             x1={xAt(activeIdx)}
             y1={padT}
@@ -155,8 +150,6 @@ function InteractiveLineChart({
             strokeWidth={1.5}
           />
           <circle cx={xAt(activeIdx)} cy={yAt(active.value)} r={4.5} fill={color} stroke="#ffffff" strokeWidth={2} />
-
-          {/* Start / End timestamps */}
           <text x={padL} y={h - 6} fontSize="10" fill="#94a3b8">
             {fmtShortTs(points[0].ts)}
           </text>
@@ -219,24 +212,29 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
       .map((r) => ({ ts: r.ts, value: r.e10!, secondary: r.diesel }));
   }, [data, range]);
 
+  const bestFuelSlot = useMemo(() => {
+    const valid = (data?.fuel.hourlyCurve ?? []).filter((h) => h.e10 !== null);
+    if (!valid.length) return null;
+    return valid.reduce((best, cur) => ((cur.e10 ?? 9) < (best.e10 ?? 9) ? cur : best));
+  }, [data]);
+
   if (!data) {
     return (
       <main className="mx-auto max-w-4xl px-4 py-12 text-center">
         <Link href="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-teal-700 hover:underline">
           <ArrowLeft className="h-4 w-4" /> Zur Live-Karte
         </Link>
-        <h1 className="mt-4 text-xl font-bold">UlmMining Archiv wird geladen …</h1>
+        <h1 className="mt-4 text-xl font-bold">Ulm Analytics wird geladen …</h1>
       </main>
     );
   }
 
   const latestPark = data.parking.series[data.parking.series.length - 1];
   const latestEnv = data.environment.series[data.environment.series.length - 1];
-  const kb = (data.archive.totalParquetBytes / 1024).toFixed(1);
+  const totalDatapoints = Object.values(data.archive.rowCounts).reduce((a, b) => a + b, 0);
 
   return (
     <main className="min-h-dvh bg-[#f6f8fa] pb-16 text-slate-900">
-      {/* Sticky Top Header */}
       <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex items-center gap-3">
@@ -250,7 +248,7 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
             <div>
               <h1 className="text-base font-bold tracking-tight sm:text-lg">Ulm & Neu-Ulm in Zahlen</h1>
               <div className="tabular text-[11px] text-slate-500">
-                {data.archive.totalSnapshots} Snapshots · Stand {fmtShortTs(data.generatedAtIso)}
+                {data.archive.totalSnapshots} Messzyklen · Stand {fmtShortTs(data.generatedAtIso)}
               </div>
             </div>
           </div>
@@ -271,15 +269,15 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
           </div>
         </div>
 
-        {/* Category Tabs */}
-        <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2 no-scrollbar">
+        {/* Category Tabs (Zero raw download tab — pure interactive insights!) */}
+        <div className="no-scrollbar mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 pb-2">
           {(
             [
               { id: 'overview', label: 'Überblick', icon: Flame },
               { id: 'parking', label: 'Parkhäuser', icon: ParkingCircle },
               { id: 'transit', label: 'ÖPNV & Bahn', icon: TrainFront },
+              { id: 'fuel', label: 'Tank-Timing', icon: Fuel },
               { id: 'env', label: 'Klima & Energie', icon: Wind },
-              { id: 'archive', label: 'Parquet-Archiv', icon: Database },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -320,7 +318,9 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
               size={64}
               stroke={6}
               color="#059669"
-              label={data.transit.ulm.avgPunctualPct !== null ? `${Math.round(data.transit.ulm.avgPunctualPct)}%` : '—'}
+              label={
+                data.transit.ulm.avgPunctualPct !== null ? `${Math.round(data.transit.ulm.avgPunctualPct)}%` : '—'
+              }
             />
           </HeroCard>
 
@@ -338,14 +338,16 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
             />
           </HeroCard>
 
-          <HeroCard label="Archiv-Größe" sub={`${data.archive.files.length} Parquet-Dateien`}>
+          <HeroCard
+            label="Daten-Historie"
+            sub={data.archive.firstSnapshotIso ? `seit ${data.archive.firstSnapshotIso.slice(0, 10)}` : 'aktiv'}
+          >
             <div className="tabular text-2xl font-bold text-slate-900">
-              {kb} <span className="text-xs font-medium text-slate-500">KB</span>
+              {totalDatapoints.toLocaleString('de-DE')}
             </div>
           </HeroCard>
         </section>
 
-        {/* Overview & Specific Tabs */}
         {(tab === 'overview' || tab === 'parking') ? (
           <section className="space-y-4">
             <InteractiveLineChart
@@ -454,6 +456,58 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
           </section>
         ) : null}
 
+        {tab === 'fuel' ? (
+          <section className="space-y-4">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                    Tank-Advisor · Wann am besten tanken?
+                  </div>
+                  <div className="mt-1 text-lg font-bold text-slate-900">
+                    {bestFuelSlot
+                      ? `Günstigste Stunde in Ulm: ca. ${bestFuelSlot.hour}:00 Uhr (Ø ${bestFuelSlot.e10?.toFixed(3).replace('.', ',')} € E10)`
+                      : 'Sammelt stündliche Sprit-Preisprofile sobald TANKERKOENIG_API_KEY aktiv ist'}
+                  </div>
+                </div>
+                {data.fuel.hourlyCurve.length > 0 ? (
+                  <div className="tabular rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-700">
+                    {data.fuel.hourlyCurve.length} Stunden-Slots erfasst
+                  </div>
+                ) : null}
+              </div>
+
+              {data.fuel.hourlyCurve.length > 0 ? (
+                <div className="mt-4 grid grid-cols-6 gap-2 sm:grid-cols-12">
+                  {data.fuel.hourlyCurve.map((slot) => (
+                    <div
+                      key={slot.hour}
+                      className={`rounded-xl p-2 text-center ${
+                        bestFuelSlot?.hour === slot.hour
+                          ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-400'
+                          : 'bg-slate-50 text-slate-700'
+                      }`}
+                    >
+                      <div className="tabular text-[10px] font-semibold opacity-65">{slot.hour}h</div>
+                      <div className="tabular mt-0.5 text-xs font-bold">
+                        {slot.e10 ? slot.e10.toFixed(2).replace('.', ',') : '—'}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <InteractiveLineChart
+              title="Spritpreis E10 Median (Ulm & Neu-Ulm)"
+              unit="€"
+              color="#ea580c"
+              secondaryLabel="Diesel"
+              points={fuelPts}
+            />
+          </section>
+        ) : null}
+
         {(tab === 'overview' || tab === 'env') ? (
           <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <InteractiveLineChart
@@ -471,59 +525,30 @@ export function ZahlenDashboard({ data }: { data: AnalyticsPayload | null }) {
               points={pmPts}
               yMinFixed={0}
             />
-            {fuelPts.length >= 2 ? (
-              <InteractiveLineChart
-                title="Spritpreis E10 Median (Ulm & Neu-Ulm)"
-                unit="€"
-                color="#d97706"
-                secondaryLabel="Diesel"
-                points={fuelPts}
-              />
-            ) : null}
             {latestEnv ? (
-              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200/80 bg-white p-5">
-                <MiniStat label="Börsenstrom" value={latestEnv.spotPriceEurMwh != null ? `${(latestEnv.spotPriceEurMwh / 10).toFixed(1)} ct` : '—'} sub="pro kWh" />
-                <MiniStat label="Ökostrom" value={latestEnv.renewablePct != null ? `${latestEnv.renewablePct}%` : '—'} sub="DE-Anteil" />
-                <MiniStat label="Gamma ODL" value={latestEnv.odlMeanUsv != null ? `${latestEnv.odlMeanUsv.toFixed(3)}` : '—'} sub="µSv/h BfS" />
-                <MiniStat label="Weinhof Pax" value={latestEnv.paxWifi != null ? `${latestEnv.paxWifi}` : '—'} sub="WiFi-Signale" />
+              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-slate-200/80 bg-white p-5 lg:col-span-2 lg:grid-cols-4">
+                <MiniStat
+                  label="Börsenstrom"
+                  value={latestEnv.spotPriceEurMwh != null ? `${(latestEnv.spotPriceEurMwh / 10).toFixed(1)} ct` : '—'}
+                  sub="pro kWh"
+                />
+                <MiniStat
+                  label="Ökostrom"
+                  value={latestEnv.renewablePct != null ? `${latestEnv.renewablePct}%` : '—'}
+                  sub="DE-Anteil"
+                />
+                <MiniStat
+                  label="Gamma ODL"
+                  value={latestEnv.odlMeanUsv != null ? `${latestEnv.odlMeanUsv.toFixed(3)}` : '—'}
+                  sub="µSv/h BfS"
+                />
+                <MiniStat
+                  label="Weinhof Pax"
+                  value={latestEnv.paxWifi != null ? `${latestEnv.paxWifi}` : '—'}
+                  sub="WiFi-Signale"
+                />
               </div>
             ) : null}
-          </section>
-        ) : null}
-
-        {tab === 'archive' ? (
-          <section className="rounded-2xl border border-slate-200/80 bg-white p-5">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-sm font-bold text-slate-900">Offenes Zstd-Parquet Langzeitarchiv</h2>
-                <div className="text-xs text-slate-500">
-                  Jede Datei direkt mit DuckDB, Polars oder Python analysierbar (0 € / Open Data)
-                </div>
-              </div>
-              <div className="tabular rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-700">
-                Gesamt: {kb} KB
-              </div>
-            </div>
-
-            <div className="divide-y divide-slate-100">
-              {data.archive.files.map((f) => (
-                <div key={f.path} className="flex items-center justify-between py-2.5 text-xs">
-                  <span className="font-mono font-medium text-slate-700">{f.path}</span>
-                  <div className="flex items-center gap-3">
-                    <span className="tabular text-slate-500">{(f.bytes / 1024).toFixed(1)} KB</span>
-                    <a
-                      href={`https://raw.githubusercontent.com/dennisl-de/ulm-digital-twin/main/data/${f.path}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-1 font-semibold text-teal-700 hover:bg-teal-100"
-                    >
-                      <Download className="h-3 w-3" />
-                      Parquet
-                    </a>
-                  </div>
-                </div>
-              ))}
-            </div>
           </section>
         ) : null}
       </div>

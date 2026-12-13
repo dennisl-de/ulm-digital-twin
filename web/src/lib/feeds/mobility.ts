@@ -318,6 +318,13 @@ export async function fetchFuelLayer(): Promise<LayerResponse> {
   return withServerCache('layer-fuel-v2', 90_000, async () => {
     const nowIso = new Date().toISOString();
     const apiKey = process.env.TANKERKOENIG_API_KEY?.trim();
+    const analytics = await readDataJson<AnalyticsPayload>('analytics.json');
+    const hourlyFuel = (analytics?.fuel.hourlyCurve ?? []).filter((h) => h.e10 !== null);
+    const bestSlot = hourlyFuel.length
+      ? hourlyFuel.reduce((best, cur) => ((cur.e10 ?? 9) < (best.e10 ?? 9) ? cur : best))
+      : null;
+    const bestHourAdvice =
+      bestSlot && bestSlot.e10 !== null ? { hour: bestSlot.hour, avgE10: bestSlot.e10 } : null;
 
     if (apiKey) {
       try {
@@ -365,6 +372,7 @@ export async function fetchFuelLayer(): Promise<LayerResponse> {
                 cheapestE10: e10s.length ? Math.min(...e10s) : null,
                 cheapestDiesel: ds.length ? Math.min(...ds) : null,
                 stations,
+                bestHourAdvice,
               },
             };
           }
@@ -432,6 +440,7 @@ export async function fetchFuelLayer(): Promise<LayerResponse> {
         cheapestE10: snap?.cheapest_e10 ?? null,
         cheapestDiesel: snap?.cheapest_diesel ?? null,
         stations,
+        bestHourAdvice,
       },
     };
   });
