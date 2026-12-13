@@ -1,0 +1,11 @@
+{
+  "updated_at_iso": "2026-12-13T13:17:00Z",
+  "status": "key_required",
+  "station_count": 0,
+  "median_e5": null,
+  "median_e10": null,
+  "median_diesel": null,
+  "cheapest_e10": null,
+  "cheapest_diesel": null,
+  "stations": []
+}

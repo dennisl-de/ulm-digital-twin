@@ -11,11 +11,15 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 
+from ulm_mining.analytics import write_analytics_json
 from ulm_mining.bike_counters import write_bike_counters
+from ulm_mining.civic_feeds import write_civic_sensors
 from ulm_mining.ev_chargers import write_ev_chargers
 from ulm_mining.events import write_city_events
 from ulm_mining.fetchers import harvest_live_bundle
+from ulm_mining.fuel import write_fuel_snapshot
 from ulm_mining.gauges_hnd import write_gauges_hnd
+from ulm_mining.rail import write_rail_snapshot
 from ulm_mining.regional import harvest_region
 from ulm_mining.sharing import write_sharing
 from ulm_mining.storage import build_archive_summary, write_harvest_bundle
@@ -40,6 +44,9 @@ async def _write_detail_snapshots(data_dir: Path, now: datetime) -> list[bool]:
         write("sharing.json", write_sharing),
         write("events.json", write_city_events),
         write("bike-counters.json", write_bike_counters),
+        write("civic-sensors.json", write_civic_sensors),
+        write("fuel.json", write_fuel_snapshot),
+        write("rail.json", write_rail_snapshot),
     )
 
 
@@ -95,6 +102,11 @@ def main(argv: list[str] | None = None) -> int:
         region_status = asyncio.run(harvest_region(args.data_dir, bundle.snapshot_ts_utc))
         print(f"[REGION] {region_status}")
         details = asyncio.run(_write_detail_snapshots(args.data_dir, bundle.snapshot_ts_utc))
+        try:
+            snap_count = write_analytics_json(args.data_dir, bundle.snapshot_ts_utc)
+            print(f"[OK] analytics.json: {snap_count} snapshots aggregated")
+        except Exception as exc:  # noqa: BLE001
+            print(f"[WARN] analytics.json: {type(exc).__name__} (non-fatal)", file=sys.stderr)
         if (all(v == "error" for v in bundle.feed_status.values())
                 and not any(region_status.values()) and not any(details)):
             print("[ERROR] All feeds failed during harvest.", file=sys.stderr)
