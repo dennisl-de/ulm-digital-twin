@@ -1,8 +1,8 @@
-name: UlmMining Hourly Open-Data Harvest
+name: UlmMining Open-Data Harvest (30 min)
 
 on:
   schedule:
-    - cron: "0 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Harvest live Ulm & Neu-Ulm feeds into Zstd Parquet
         env:
+          TANKERKOENIG_API_KEY: ${{ secrets.TANKERKOENIG_API_KEY }}
+          DB_CLIENT_ID: ${{ secrets.DB_CLIENT_ID }}
+          DB_API_KEY: ${{ secrets.DB_API_KEY }}
           MOBILITHEK_API_KEY: ${{ secrets.MOBILITHEK_API_KEY }}
           MOBILITHEK_BAUSTELLEN_URL: ${{ secrets.MOBILITHEK_BAUSTELLEN_URL || vars.MOBILITHEK_BAUSTELLEN_URL }}
           MOBIDATA_CHARGING_URL: ${{ vars.MOBIDATA_CHARGING_URL }}

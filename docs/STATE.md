@@ -1,27 +1,22 @@
-# State — Ulm & Neu-Ulm Digital Twin
+# State — Ulm & Neu-Ulm Live Data Hub (v2)
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** M2 Complete (Tasks 001–004 live on `https://ulm-digital-twin.vercel.app`)
-- **Last Updated:** 2026-12-11
+- **Current Milestone:** v2 Clean-Slate 2D-First Live Engine (Branch `feat/v2-live-2d-engine`, awaiting Preview approval)
+- **Last Updated:** 2026-12-13
 
 ## Completed
-- **Map dashboard:** Start with the map, a direct City-Pulse button and compact topic controls. Focus modes isolate map layers. Select pins or open a details drawer to browse locations, reports and events. Event markers require verified venue coordinates.
-- **Open Data Feeds v2:** Added five regional JSON detail snapshots, with validation in the collector and web app, and branch-first loading for Vercel Preview. The live harvest found three HND gauges, 609 OCPDB locations (413 EVSEs reported available), and 47 GBFS stations from conficars, swu2go and Flinkster. The city RSS supplied 40 event facts.
-- **Cycle counts:** The public bike-only graph for Kasernstraße (Neu-Ulm scope 32743) supplied the last seven daily readings. The Lupferbrücke legacy endpoint returned neither an ID nor a token, so Ulm is marked unavailable.
-- **2027 Roadmap / Task 1.5:** Cache and validate NINA warnings for Ulm and Neu-Ulm, surface them in the quick decision bar, and allow dismissing the official banner per session.
-- **2027 Roadmap / Task 1.4:** Add the SWU 2027 GTFS importer, P+R catalog and Berlin-time fare badge. The official SWU ZIP and stop IDs are verified. The published feed currently ends in 2026. P+R parking coordinates and capacities are pending.
-- **2027 Roadmap / Task 1.3:** Add a standalone web app manifest, Android icons and iOS home screen metadata.
-- **2027 Roadmap / Task 1.2:** Show the city stress score, a parking or SWU recommendation, and up to three urgent disruptions above the 3D map. P+R, NINA and event coverage depends on the available sources.
-- **2027 Roadmap / Task 1.1:** Split the dashboard and 3D map into focused components and hooks, added regional map bounds, and linked the existing archive view at `/zahlen`.
-- **Stage 3 / Task 010 (Tasks 3.1 & 3.2 Aerial):** Added 20-cm DOP20 aerial WMS overlays for Bayern (`by_dop20c`) and BW (`IMAGES_DOP_20_RGB`) in `Luftbild` mode, plus MapLibre v5-native official `basemap.de 3D` LoD2 buildings (`lod2_4326_null.json`, BKG dl-de/by-2-0) via lazy-loaded `@deck.gl/maplibre` (`MapLibreOverlay` + `Tile3DLayer`, `interleaved: true`, `pickable: false`) above zoom 15 with automatic OSM 3D fallback. Verified live in Chromium (smooth drag/zoom/3D↔2D/Luftbild, zero WebGL/JS errors, pitched roofs & Ulmer Münster spires rendered).
-- **M1 / v1:** `collector/` (*UlmMining* Zstd Parquet + 15-min GitHub Actions cron) + `web/` (MapLibre GL 3D Twin, 4 lenses, SWU Bus Delay Radar, 13 Ulm live + 5 Neu-Ulm parking facilities).
-- **M2 / Task 001 (Animated A→B Street Routing):** `/api/route` via HeiGIT OpenRouteService (`api.heigit.org/openrouteservice`, `ORS_API_KEY`) with OSRM zero-key fallback, `DestinationPicker` (free Nominatim search, map click, Start↔Ziel swap, presets), Auto/Rad/Fuß + optional `via Parkhaus`, and fast **750 ms** ease-out animated glow-line draw on the 3D map.
-- **M2 / Task 002 (Ulm & Region Baustellen):** Streaming BEMaS DATEX II XML parser in `collector/src/ulm_mining/roadworks.py` generating compact `data/baustellen.geojson` (~22 KB, 26 active Ulm/region roadworks: 9 Vollsperrungen + 17 Einschränkungen), WebGL polylines + clickable inspector + live route-intersection warning (`findRoadworksNearRoute`).
-- **M2 / Task 003 (3D Terrain & Satellit 3D):** Free AWS Terrarium 3D elevation (`raster-dem`), 3-mode basemap switcher (`Dark 3D` | `Daylight` | `Satellit 3D` via Esri World Imagery + translucent 3D buildings), and collapsible `Layer` drawer on the map.
-- **M2 / Task 004 (Mapillary Street View):** Free Mapillary coverage vector tiles (`mly1_public`), `/api/mapillary/nearest` nearest-image lookup, lazy-loaded `MapillaryViewer` (`mapillary-js` via `next/dynamic`), and live 60fps directional camera cone synced on `TwinMap3D`.
-- **M2 / Polish (GoatCounter Analytics & Mobile 3D-First UX):** Lightweight cookieless GoatCounter integration (`NEXT_PUBLIC_GOATCOUNTER_CODE`), mobile starts directly on the 3D map with a compact bottom Live-Data Teaser Dock and animated slide-up Bottom-Sheet cockpit.
+- **v2 2D-First Rewrite (`feat/v2-live-2d-engine`):**
+  - Dropped heavy `@deck.gl/*`, `@loaders.gl/*`, `mapillary-js`, 3D DEM terrain, and A→B routing; cut `web/src/` by ~59 % (13,131 → ~5,370 LOC) and statically prerendered `/` with instant 2D MapLibre startup (`pitch: 0`), while keeping zero-dependency native 2D↔3D building extrusion + BW/BY DOP20 aerial toggles.
+  - **60-FPS Live Transit Engine:** Added `api.transitous.org` (DELFI / MobiData BW GTFS + GTFS-RT, 0 €, zero key) with precision-5 polyline decoding and pure O(N) vehicle interpolation (`src/lib/transit/interpolate.ts`) rendering live SWU trams, buses, RE/RB, ICE/IC, and FlixBus moving smoothly on real routes with real-time delay correction and corridor highlight on click.
+  - **Split Lazy Layer APIs:** Replaced monolithic `/api/twin` with `/api/live/vehicles`, `/api/live/pulse`, `/api/live/layer/[id]` (10 on-demand layers: ÖPNV, Parken, Tanken, Laden, Wasser, Luft & BfS ODL Strahlung, RainViewer Regenradar, adsb.lol Luftraum + Christoph 22, Baustellen & NINA, Datenhub IoT & Energy-Charts), and `/api/analytics`.
+  - **Zero-Text KPI-First UI:** Instant 3-second visual City-Pulse grid, SVG DonutGauge + Sparkline + hourly trend Entity KPI cards (with automatic 14-day weekday×hour parking forecast gate), subtle geolocation prompt + 1-tap recenter, and hidden-until-clicked `(i)` source/transparency modal.
+  - **Interactive `/zahlen` Dashboard:** Custom hover SVG time-series charts, 24h/7d/All range switcher, per-garage matrix, Ulm vs. Neu-Ulm SWU punctuality comparison, climate/energy stats, and direct Parquet downloads.
+  - **Collector v2 (`UlmMining`):** Added `civic_feeds.py` (BfS ODL gamma, Energy-Charts electricity price/renewables, OpenSenseMap, Datenhub KLUGA/LoRaPark → `civic.parquet`), `fuel.py` (Tankerkönig → `fuel.parquet`), `rail.py` (DB Timetables → `rail.parquet`), and `analytics.py` (`data/analytics.json`), with 30-min GitHub Actions harvest cadence.
+- **Verified:** `collector` (32/32 `pytest`, `ruff` clean), `web` (`tsc --noEmit`, 11/11 `vitest`, `next build` clean), and live Chromium browser QA on `/` and `/zahlen` (zero JS/WebGL errors).
 
 ## Next
-- **2027 Roadmap / Stage 2:** Provider access, missing measurements and outstanding live checks for regional feeds are tracked in the roadmap.
-- Set `NEXT_PUBLIC_GOATCOUNTER_CODE` in Vercel after creating the free GoatCounter site.
-- Monitor 15-min GitHub Actions `UlmMining` Parquet growth & optional custom domain / BayernInfo Neu-Ulm roadworks URL (`MOBILITHEK_BAUSTELLEN_URL`).
+- User review of Vercel Preview URL on PR (`feat/v2-live-2d-engine` → `main`) and explicit merge approval.
+- Add optional free API keys in GitHub Actions Secrets + Vercel Env Vars:
+  - `TANKERKOENIG_API_KEY` (live fuel prices + historical price curve)
+  - `DB_CLIENT_ID` & `DB_API_KEY` (official DB Timetables Ulm Hbf & Neu-Ulm archiving)
+  - `MOBILITHEK_API_KEY` / `MOBILITHEK_BAUSTELLEN_URL` (BayernInfo Neu-Ulm roadworks)

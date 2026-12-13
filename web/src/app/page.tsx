@@ -1,9 +1,5 @@
-import { TwinDashboard } from '@/components/TwinDashboard';
-import { getLiveTwinSnapshot } from '@/lib/twin-service';
+import { LiveHub } from '@/components/LiveHub';
 
-export const dynamic = 'force-dynamic';
-
-export default async function HomePage() {
-  const initialSnapshot = await getLiveTwinSnapshot();
-  return <TwinDashboard initialSnapshot={initialSnapshot} />;
+export default function HomePage() {
+  return <LiveHub />;
 }

@@ -30,3 +30,13 @@
 - **Decision:** Integrate GoatCounter (`NEXT_PUBLIC_GOATCOUNTER_CODE`, ~3.5 KB async `count.js`) via `GoatCounterAnalytics` + pure validation helper in `web/src/lib/analytics/goatcounter.ts`.
 - **Consequence:** 0 €/month up to 100k pageviews/month, GDPR/cookieless (no consent banner), permanent history + CSV/JSON export & API, zero requests when env var is unset.
 
+## ADR-006: v2 Clean-Slate 2D-First Live Data Engine (Zero-Bloat, 60-FPS Transit, Lazy Layers)
+- **Date:** 2026-12-13
+- **Context:** v1 grew to 13,131 LOC in `web/src/` with heavy 3D/Street-View packages (`@deck.gl/*`, `@loaders.gl/3d-tiles`, `mapillary-js`), monolithic `/api/twin` fetching, and cluttered text-heavy panels. Startup was slow and overwhelming.
+- **Decision:** Rebuild `web/` from scratch on a clean 2D-first architecture:
+  1. **Remove heavy packages** (`@deck.gl/*`, `@loaders.gl/*`, `mapillary-js`, 3D DEM terrain, A→B routing). Start in pure 2D MapLibre (`pitch: 0`), retaining lightweight zero-dependency native MapLibre 3D building extrusion + BW/BY DOP20 aerial toggles.
+  2. **60-FPS Live Transit Motion:** Use `api.transitous.org` (MOTIS v2 on DELFI + MobiData BW GTFS/GTFS-RT, 0 €, zero key) with SWU API fallback to animate live SWU trams, SWU/DING buses, regional rail, and ICE/IC trains smoothly along real polylines with real-time delay correction.
+  3. **Split On-Demand Layer APIs:** `/api/live/vehicles`, `/api/live/pulse`, `/api/live/layer/[id]`, and `/api/analytics` so layers only fetch when toggled ON by the user.
+  4. **Zero-Text KPI-First UI:** Instant 3-second scannability via SVG radial rings, sparklines, trend arrows, and compact numeric cards. All source metadata/transparency tucked behind a discreet `(i)` menu.
+  5. **Expanded Free Live Feeds + Archiving:** Add zero-key feeds (BfS ODL gamma radiation, Energy-Charts electricity price/renewables, RainViewer DWD radar, OpenSenseMap, Datenhub Ulm KLUGA/LoRaPark IoT) plus graceful key-optional integrations for Tankerkönig (`TANKERKOENIG_API_KEY`), DB API Marketplace Timetables (`DB_CLIENT_ID`, `DB_API_KEY`), and Mobilithek (`MOBILITHEK_API_KEY`, `MOBILITHEK_BAUSTELLEN_URL`).
+- **Consequence:** >70% smaller frontend codebase and JS bundle, <0.5s 2D map start, constant 60 FPS on mobile, permanent historical archiving in `data/YYYY-MM/*.parquet`, and a dedicated interactive `/zahlen` time-series dashboard.

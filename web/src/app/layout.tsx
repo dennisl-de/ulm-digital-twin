@@ -1,30 +1,26 @@
 import type { Metadata, Viewport } from 'next';
-import 'maplibre-gl/dist/maplibre-gl.css';
-import './globals.css';
 import { GoatCounterAnalytics } from '@/components/GoatCounterAnalytics';
-
-export const viewport: Viewport = { themeColor: '#0b1120' };
+import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Ulm & Neu-Ulm Digital Twin — 3D Open-Data & UlmMining',
-  appleWebApp: {
-    capable: true,
-    statusBarStyle: 'black-translucent',
-    title: 'Ulm Twin',
-  },
-  icons: { apple: '/icons/apple-touch-icon.png' },
+  title: 'ULM LIVE — Echtzeit-Daten für Ulm & Neu-Ulm',
   description:
-    'Interaktiver 3D Open-Data Digital Twin für Ulm & Neu-Ulm: Parkhäuser, SWU-Echtzeit & Bus-Stau-Radar, Donau-Hochwasserpegel, Glatteis/Klima, Feinstaub, A7/A8 und UlmMining-Zeitreihen — 100 % kostenlos.',
+    'Alle offenen Live-Daten für Ulm & Neu-Ulm auf einer schnellen 2D-Karte: Busse, Trams & Züge in Echtzeit, Parkhäuser, Tankstellen, Pegel, Luft, Strahlung, Energie & Langzeit-Archiv.',
+  manifest: '/manifest.webmanifest',
+  appleWebApp: { capable: true, statusBarStyle: 'default', title: 'ULM LIVE' },
 };
 
-export default function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: '#0f766e',
+};
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de">
-      <body className="min-h-screen overflow-hidden font-sans antialiased">
+    <html lang="de" className="h-full">
+      <body className="h-full overflow-x-hidden">
         {children}
         <GoatCounterAnalytics />
       </body>
