@@ -1,8 +1,10 @@
 export type LayerId =
   | 'transit'
+  | 'traffic'
   | 'parking'
   | 'fuel'
   | 'charging'
+  | 'bikes'
   | 'water'
   | 'air'
   | 'weather'
@@ -24,7 +26,6 @@ export interface VehicleSegment {
   arrMs: number;
   delaySec: number;
   realTime: boolean;
-  /** Compact [lon, lat][] coordinates along the actual road/rail polyline */
   coords: [number, number][];
 }
 
@@ -38,6 +39,27 @@ export interface LiveVehiclesResponse {
   segments: VehicleSegment[];
 }
 
+export interface TripStopPoint {
+  name: string;
+  lat: number;
+  lon: number;
+  timeIso: string | null;
+  delaySec: number;
+  passed: boolean;
+}
+
+export interface FullTripDetail {
+  tripId: string;
+  line: string;
+  mode: VehicleMode;
+  color: string;
+  headsign: string;
+  originName: string;
+  destinationName: string;
+  coords: [number, number][];
+  stops: TripStopPoint[];
+}
+
 export interface InterpolatedVehicle {
   id: string;
   tripId: string;
@@ -49,10 +71,35 @@ export interface InterpolatedVehicle {
   lon: number;
   lat: number;
   bearing: number;
-  progress: number; // 0..1 along current segment
+  progress: number;
   etaSec: number;
   delaySec: number;
   realTime: boolean;
+}
+
+export interface TrafficCorridorItem {
+  id: string;
+  label: string;
+  severity: 'free' | 'slow' | 'jam';
+  delaySec: number;
+  source: 'bus-radar' | 'autobahn' | 'closure';
+  lat: number;
+  lon: number;
+  coords: [number, number][];
+}
+
+export interface BikeItem {
+  id: string;
+  name: string;
+  city: 'ulm' | 'neu-ulm';
+  kind: 'counter' | 'swu2go';
+  lat: number;
+  lon: number;
+  latestCount: number | null;
+  latestDate: string | null;
+  last7Days: number[];
+  batteryPct: number | null;
+  rangeKm: number | null;
 }
 
 export interface ParkingGarageItem {
@@ -129,6 +176,16 @@ export interface AirStationItem {
   updatedAt: string | null;
 }
 
+export interface WeatherHourPoint {
+  timeIso: string;
+  hourLabel: string;
+  tempC: number;
+  rainProbPct: number;
+  rainMm: number;
+  windKmh: number;
+  icon: string;
+}
+
 export interface WeatherLayerPayload {
   updatedAtIso: string;
   tempC: number | null;
@@ -137,11 +194,15 @@ export interface WeatherLayerPayload {
   windKmh: number | null;
   precipitationMm: number | null;
   condition: string;
+  icon: string;
   aqiEu: number | null;
   uvIndex: number | null;
+  rainProbNext2h: number | null;
   radarHost: string | null;
   radarPath: string | null;
   radarTimeIso: string | null;
+  radarFrames: { timeIso: string; path: string }[];
+  hourly: WeatherHourPoint[];
 }
 
 export interface AircraftItem {
@@ -195,6 +256,11 @@ export interface LayerResponse {
   updatedAtIso: string;
   status: 'live' | 'cached' | 'key_required' | 'error';
   meta: FeedMeta[];
+  traffic?: {
+    state: 'frei' | 'zaeh' | 'stau';
+    busAvgDelaySec: number;
+    corridors: TrafficCorridorItem[];
+  };
   parking?: ParkingGarageItem[];
   fuel?: {
     medianE5: number | null;
@@ -203,8 +269,10 @@ export interface LayerResponse {
     cheapestE10: number | null;
     cheapestDiesel: number | null;
     stations: FuelStationItem[];
+    bestHourAdvice: { hour: number; avgE10: number } | null;
   };
   charging?: ChargingStationItem[];
+  bikes?: BikeItem[];
   water?: WaterGaugeItem[];
   air?: {
     aqiEu: number | null;
@@ -229,6 +297,8 @@ export interface LayerResponse {
 
 export interface CityPulseResponse {
   updatedAtIso: string;
+  stressScore: number; // 0..100
+  stressLabel: 'Entspannt' | 'Lebhaft' | 'Voll' | 'Stau';
   parking: {
     vacant: number;
     total: number;
@@ -240,27 +310,23 @@ export interface CityPulseResponse {
     avgDelaySec: number | null;
     activeVehicles: number;
   };
+  traffic: {
+    state: 'frei' | 'zaeh' | 'stau';
+    busAvgDelaySec: number;
+    roadworksCount: number;
+    autobahnCount: number;
+  };
   weather: {
     tempC: number | null;
     windKmh: number | null;
     condition: string;
+    icon: string;
     aqiEu: number | null;
-  };
-  water: {
-    donauLevelCm: number | null;
-    maxFloodClass: number;
-    waterTempC: number | null;
-  };
-  energy: {
-    spotPriceCtKwh: number | null;
-    renewableSharePct: number | null;
+    rainProbNext2h: number | null;
   };
   alerts: {
     ninaCount: number;
-    roadworksCount: number;
-  };
-  radiation: {
-    meanUsv: number | null;
+    maxFloodClass: number;
   };
   feeds: FeedMeta[];
 }
@@ -342,9 +408,11 @@ export interface AnalyticsPayload {
 
 export type SelectedEntity =
   | { kind: 'vehicle'; data: InterpolatedVehicle }
+  | { kind: 'traffic'; data: TrafficCorridorItem }
   | { kind: 'parking'; data: ParkingGarageItem }
   | { kind: 'fuel'; data: FuelStationItem; medianE10: number | null; medianDiesel: number | null }
   | { kind: 'charging'; data: ChargingStationItem }
+  | { kind: 'bike'; data: BikeItem }
   | { kind: 'water'; data: WaterGaugeItem }
   | { kind: 'air'; data: AirStationItem }
   | { kind: 'aircraft'; data: AircraftItem }

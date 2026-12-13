@@ -11,7 +11,7 @@ from typing import Literal
 from zoneinfo import ZoneInfo
 
 import httpx
-from pydantic import AwareDatetime, BaseModel, Field, NonNegativeInt, TypeAdapter
+from pydantic import AwareDatetime, BaseModel, Field, NonNegativeInt
 
 from ulm_mining.regional_snapshot import detail_client
 from ulm_mining.stage2_storage import write_snapshot
@@ -127,30 +127,63 @@ def with_day_counts(counter: BikeCounter, readings: list[DayCount], today: date)
     })
 
 
-async def load_ulm(client: httpx.AsyncClient, today: date) -> BikeCounter:
-    counter = BikeCounter(id=ULM_ID, name="Lupferbrücke", city="ulm", sourceUrl=ULM_SOURCE,
-                          note="Der öffentliche Eco-Counter liefert derzeit keine Tageswerte.")
-    try:
-        response = await client.get(f"{ULM_API}/{ULM_ID}", params={"withNull": "true"})
-        response.raise_for_status()
-        meta = LegacyMetadata.model_validate_json(response.content)
-        if not meta.idPdc or not meta.token or meta.domaine is None:
-            return counter
-        response = await client.get(
-            f"{ULM_API}/data/{meta.cumulFlowId or meta.idPdc}",
-            params={"begin": f"{today - timedelta(days=7):%Y%m%d}", "end": f"{today:%Y%m%d}",
-                    "step": 4, "domain": meta.domaine, "withNull": "true", "t": meta.token},
-            headers={"Authorization": f"Bearer {meta.token}"},
-        )
-        response.raise_for_status()
-        counts = TypeAdapter(list[LegacyCount]).validate_json(response.content)
-        counter.lat, counter.lon = meta.latitude, meta.longitude
-        return with_day_counts(counter, [
-            DayCount(date=row.date.date(), count=row.comptage)
-            for row in counts if row.comptage is not None
-        ], today)
-    except (httpx.HTTPError, ValueError):
+MOBIDATA_BIKE_DAYS_URL = "https://mobidata-bw.de/daten/eco-counter/v2/fahrradzaehler_tageswerten.json"
+
+
+def parse_mobidata_ulm_counter(payload: object, today: date) -> BikeCounter:
+    counter = BikeCounter(
+        id=ULM_ID,
+        name="Blautal Lupferbrücke",
+        city="ulm",
+        lat=48.4008931,
+        lon=9.9576309,
+        sourceUrl="https://mobidata-bw.de/dataset/eco-counter-fahrradzahler",
+        note="MobiData BW Eco-Counter liefert derzeit keine Tageswerte.",
+    )
+    if not isinstance(payload, list):
         return counter
+    site = next(
+        (
+            item
+            for item in payload
+            if isinstance(item, dict)
+            and (
+                str(item.get("counter_site_id", "")) == ULM_ID
+                or item.get("domain_name") == "Stadt Ulm"
+            )
+        ),
+        None,
+    )
+    if not site:
+        return counter
+    try:
+        counter.lat = float(site.get("latitude", counter.lat))
+        counter.lon = float(site.get("longitude", counter.lon))
+    except (TypeError, ValueError):
+        pass
+    readings: list[DayCount] = []
+    for ch in site.get("channels") or []:
+        if not isinstance(ch, dict) or ch.get("direction") != "ALL":
+            continue
+        raw_ts = ch.get("iso_timestamp")
+        raw_cnt = ch.get("counts")
+        if not isinstance(raw_ts, str) or not isinstance(raw_cnt, int) or raw_cnt < 0:
+            continue
+        try:
+            day = datetime.fromisoformat(raw_ts).date()
+        except ValueError:
+            continue
+        readings.append(DayCount(date=day, count=raw_cnt))
+    return with_day_counts(counter, readings, today)
+
+
+async def load_ulm(client: httpx.AsyncClient, today: date) -> BikeCounter:
+    try:
+        response = await client.get(MOBIDATA_BIKE_DAYS_URL, timeout=15.0)
+        response.raise_for_status()
+        return parse_mobidata_ulm_counter(response.json(), today)
+    except (httpx.HTTPError, ValueError):
+        return parse_mobidata_ulm_counter([], today)
 
 
 async def load_neu_ulm(client: httpx.AsyncClient, today: date) -> BikeCounter:

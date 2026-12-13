@@ -49,4 +49,63 @@ describe('parseTransitousTrips', () => {
     expect(tram.delaySec).toBe(180);
     expect(tram.coords).toHaveLength(2);
   });
+
+  it('derives urban traffic corridors from live bus delays and computes City Stress Score', async () => {
+    const { buildBusTrafficCorridors, computeCityStressScore } = await import('@/lib/feeds/vehicles');
+    const nowMs = Date.parse('2026-12-13T14:00:00Z');
+    const parsed = parseTransitousTrips(
+      [
+        {
+          mode: 'BUS',
+          realTime: true,
+          departure: '2026-12-13T14:04:00Z',
+          scheduledDeparture: '2026-12-13T14:00:00Z',
+          arrival: '2026-12-13T14:07:00Z',
+          from: { name: 'Ehinger Tor', lat: 48.395, lon: 9.986 },
+          to: { name: 'Ulm Hbf', lat: 48.399, lon: 9.982 },
+          trips: [{ tripId: 'bus-5', routeShortName: '5' }],
+        },
+      ],
+      nowMs
+    );
+    const traffic = buildBusTrafficCorridors(parsed);
+    expect(traffic.state).toBe('stau');
+    expect(traffic.busAvgDelaySec).toBe(240);
+    expect(traffic.corridors[0].severity).toBe('jam');
+
+    const stress = computeCityStressScore({
+      parkingOccupancyPct: 80,
+      busAvgDelaySec: 200,
+      roadworksCount: 15,
+      ninaCount: 0,
+      rainProbPct: 70,
+    });
+    expect(stress.score).toBeGreaterThanOrEqual(70);
+    expect(['Voll', 'Stau']).toContain(stress.label);
+  });
+
+  it('builds oriented 3D extrusion polygons for moving buses and ICEs', async () => {
+    const { buildVehicle3DFeatures } = await import('@/components/map-sprites');
+    const polys = buildVehicle3DFeatures([
+      {
+        id: 'bus-1',
+        tripId: 't1',
+        mode: 'bus',
+        line: '5',
+        color: '#2563eb',
+        fromName: 'A',
+        toName: 'B',
+        lon: 9.99,
+        lat: 48.4,
+        bearing: 45,
+        progress: 0.5,
+        etaSec: 30,
+        delaySec: 0,
+        realTime: true,
+      },
+    ]);
+    expect(polys).toHaveLength(2); // chassis + roof deck
+    expect(polys[0].geometry.coordinates[0]).toHaveLength(5);
+    expect(polys[1].properties?.height).toBeGreaterThan(polys[0].properties?.height as number);
+  });
 });

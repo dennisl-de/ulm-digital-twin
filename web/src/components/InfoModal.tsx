@@ -38,7 +38,7 @@ export function InfoModal({
 
         <div className="mt-3 space-y-2 text-xs leading-relaxed opacity-80">
           <p>
-            <strong>Fahrzeug-Animation (60 FPS):</strong> Busse, Straßenbahnen & Züge bewegen sich
+            <strong>Fahrzeug-Animation (2D & 3D):</strong> Busse, Straßenbahnen & Züge bewegen sich
             entlang realer Strecken-Geometrien (DELFI / MobiData BW via Transitous) mit
             Echtzeit-Verspätungskorrektur ({realTimeRatio}% Echtzeit-Anteil im aktuellen Fenster).
           </p>
@@ -73,23 +73,15 @@ export function InfoModal({
                   </div>
                 </div>
                 <span className="tabular shrink-0 rounded-md bg-black/5 px-1.5 py-0.5 text-[10px] font-semibold dark:bg-white/10">
-                  {f.status === 'key_required' ? 'Key nötig' : f.count}
+                  {f.status === 'key_required' ? 'Key folgt' : f.count}
                 </span>
               </div>
             ))
           )}
         </div>
 
-        <div className="mt-4 flex items-center justify-between text-[11px] opacity-55">
-          <span>100 % Open Data · 0 €/Monat</span>
-          <a
-            href="https://github.com/dennisl-de/ulm-digital-twin"
-            target="_blank"
-            rel="noreferrer"
-            className="font-semibold underline hover:opacity-100"
-          >
-            GitHub & Parquet-Archiv
-          </a>
+        <div className="mt-4 text-[11px] opacity-55">
+          ULM LIVE · Live-Daten & Langzeit-Analytics für Ulm & Neu-Ulm
         </div>
       </div>
     </div>

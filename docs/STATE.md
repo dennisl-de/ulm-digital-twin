@@ -1,22 +1,21 @@
-# State — Ulm & Neu-Ulm Live Data Hub (v2)
+# State — Ulm & Neu-Ulm Live Data Hub (v2.1)
 
 - **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** v2 Clean-Slate 2D-First Live Engine (Branch `feat/v2-live-2d-engine`, awaiting Preview approval)
+- **Current Milestone:** v2.1 Models, Full Routes, Weather App, Traffic & Ulm Bikes (Branch `feat/v2-1-models-routes-weather-bikes`, awaiting Preview approval)
 - **Last Updated:** 2026-12-13
 
 ## Completed
-- **v2 2D-First Rewrite (`feat/v2-live-2d-engine`):**
-  - Dropped heavy `@deck.gl/*`, `@loaders.gl/*`, `mapillary-js`, 3D DEM terrain, and A→B routing; cut `web/src/` by ~59 % (13,131 → ~5,370 LOC) and statically prerendered `/` with instant 2D MapLibre startup (`pitch: 0`), while keeping zero-dependency native 2D↔3D building extrusion + BW/BY DOP20 aerial toggles.
-  - **60-FPS Live Transit Engine:** Added `api.transitous.org` (DELFI / MobiData BW GTFS + GTFS-RT, 0 €, zero key) with precision-5 polyline decoding and pure O(N) vehicle interpolation (`src/lib/transit/interpolate.ts`) rendering live SWU trams, buses, RE/RB, ICE/IC, and FlixBus moving smoothly on real routes with real-time delay correction and corridor highlight on click.
-  - **Split Lazy Layer APIs:** Replaced monolithic `/api/twin` with `/api/live/vehicles`, `/api/live/pulse`, `/api/live/layer/[id]` (10 on-demand layers: ÖPNV, Parken, Tanken, Laden, Wasser, Luft & BfS ODL Strahlung, RainViewer Regenradar, adsb.lol Luftraum + Christoph 22, Baustellen & NINA, Datenhub IoT & Energy-Charts), and `/api/analytics`.
-  - **Zero-Text KPI-First UI:** Instant 3-second visual City-Pulse grid, SVG DonutGauge + Sparkline + hourly trend Entity KPI cards (with automatic 14-day weekday×hour parking forecast gate), subtle geolocation prompt + 1-tap recenter, and hidden-until-clicked `(i)` source/transparency modal.
-  - **Interactive `/zahlen` Dashboard:** Custom hover SVG time-series charts, 24h/7d/All range switcher, per-garage matrix, Ulm vs. Neu-Ulm SWU punctuality comparison, climate/energy stats, and direct Parquet downloads.
-  - **Collector v2 (`UlmMining`):** Added `civic_feeds.py` (BfS ODL gamma, Energy-Charts electricity price/renewables, OpenSenseMap, Datenhub KLUGA/LoRaPark → `civic.parquet`), `fuel.py` (Tankerkönig → `fuel.parquet`), `rail.py` (DB Timetables → `rail.parquet`), and `analytics.py` (`data/analytics.json`), with 30-min GitHub Actions harvest cadence.
-- **Verified:** `collector` (32/32 `pytest`, `ruff` clean), `web` (`tsc --noEmit`, 11/11 `vitest`, `next build` clean), and live Chromium browser QA on `/` and `/zahlen` (zero JS/WebGL errors).
+- **v2.1 Upgrade (`feat/v2-1-models-routes-weather-bikes`):**
+  - **Private Data Moat:** Removed public `Parquet-Archiv` tab and raw `.parquet` / GitHub download links from `/zahlen` and `InfoModal` while adding an interactive `Tank-Timing` advisor tab.
+  - **Full Vehicle Line + Stop Ticks:** Added `/api/live/trip?tripId=...` (Transitous full itinerary, precision-7 polyline + all stops) drawing the complete line from origin to final destination with colored perpendicular stop ticks and a scrollable stop timeline inside `EntityKpiCard`.
+  - **2D Top-Down & 3D GPU Vehicle Models + Modern Icon Overhaul:** Zoom-adaptive vehicles (sleek arrows far out → bespoke 2× retina top-down SWU Elektrobus, Tram, ICE, RE, FlixBus models zoomed in ≥ 13.6) plus zero-dependency GPU-extruded 3D moving vehicles in 3D mode (`fill-extrusion`), modern P-capsule parking pills, custom badges for every layer, and SVG `BrandEmblem` icons (Tesla, Shell, EnBW, SWU, IONITY, Aral, JET, ALDI, Lidl, EWE Go).
+  - **Exclusive Focus + Explore-All Mode & Instant City-Pulse:** Top bar switches cleanly between focused single topics (`ÖPNV`, `Stau`, `Parken`, `Tanken`, `Laden`, `Rad`, `Wetter`, `Wasser`, `Luft`, `Flug`, `Baustellen`, `IoT`) with smart camera framing + auto-clear stale popups, or `Alle` (explore everything around you). City-Pulse prefetches silently for 0-ms open with a hero **Stadt-Stress-Score (0–100)** ring and 4 large-icon KPI tiles (ÖPNV, Parken, Stau, Wetter).
+  - **Fixed Rain Radar + 12h Weather App + Live Traffic + Ulm Bike Counter:** Fixed RainViewer tile cap (`maxzoom: 7`) with multi-frame radar playback + Bright Sky 12h hourly forecast dock; added live urban `Stau` street corridors from real-time bus delays & closures; cracked live Ulm `Blautal Lupferbrücke` bike counter via MobiData BW Eco-Counter v2 alongside Neu-Ulm `Kasernstraße` + live `swu2go` e-fleet with battery % & range.
+- **v2.0 Live on `main` (`9fa4919`):** Clean-slate 2D-first 60-FPS live hub, split lazy APIs, `/zahlen` analytics, and 30-min Collector v2.
 
 ## Next
-- User review of Vercel Preview URL on PR (`feat/v2-live-2d-engine` → `main`) and explicit merge approval.
-- Add optional free API keys in GitHub Actions Secrets + Vercel Env Vars:
-  - `TANKERKOENIG_API_KEY` (live fuel prices + historical price curve)
+- User review of Vercel Preview URL on PR (`feat/v2-1-models-routes-weather-bikes` → `main`) and explicit merge approval.
+- Add optional free API keys later in GitHub Actions Secrets + Vercel Env Vars:
+  - `TANKERKOENIG_API_KEY` (live fuel prices + hourly Tank-Timing curve)
   - `DB_CLIENT_ID` & `DB_API_KEY` (official DB Timetables Ulm Hbf & Neu-Ulm archiving)
   - `MOBILITHEK_API_KEY` / `MOBILITHEK_BAUSTELLEN_URL` (BayernInfo Neu-Ulm roadworks)

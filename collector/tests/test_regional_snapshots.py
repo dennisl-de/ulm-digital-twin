@@ -92,13 +92,20 @@ def test_city_rss_projects_facts_and_ignores_contacts_and_old_events():
     assert "example.org" not in event.model_dump_json()
 
 
-def test_neu_ulm_daily_graph_and_ulm_unavailable():
+def test_both_ulm_and_neu_ulm_bike_counters_parse():
     def serve(request: httpx.Request) -> httpx.Response:
-        if request.url.host == "www.eco-visio.net":
-            return httpx.Response(200, json={
-                "idPdc": None, "cumulFlowId": None, "domaine": None,
-                "token": None, "latitude": 0, "longitude": 0,
-            })
+        if request.url.host == "mobidata-bw.de":
+            return httpx.Response(200, json=[{
+                "domain_name": "Stadt Ulm",
+                "counter_site": "Blautal Lupferbrücke",
+                "counter_site_id": 100057246,
+                "latitude": 48.40089,
+                "longitude": 9.95763,
+                "channels": [
+                    {"iso_timestamp": "2026-12-09T00:00:00+01:00", "direction": "ALL", "counts": 512},
+                    {"iso_timestamp": "2026-12-10T00:00:00+01:00", "direction": "ALL", "counts": 640},
+                ],
+            }])
         assert request.url.params["flowmode"] == "2"
         graph = {
             "site": {"id": NEU_SITE_ID, "location": {"lat": 48.39, "lon": 10}},
@@ -118,6 +125,7 @@ def test_neu_ulm_daily_graph_and_ulm_unavailable():
             )
 
     ulm, neu = asyncio.run(harvest())
-    assert (ulm.status, ulm.todayCount, ulm.lat) == ("unavailable", None, None)
+    assert (ulm.status, ulm.yesterdayCount) == ("ok", 640)
+    assert [row.count for row in ulm.last7Days] == [512, 640]
     assert (neu.status, neu.todayCount, neu.yesterdayCount) == ("ok", None, 326)
     assert [row.count for row in neu.last7Days] == [0, 326]

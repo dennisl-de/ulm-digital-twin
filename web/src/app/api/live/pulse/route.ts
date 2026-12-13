@@ -1,29 +1,27 @@
 import { NextResponse } from 'next/server';
 import { withServerCache } from '@/lib/cache';
-import { fetchLiveVehicles, fetchSwuPulse } from '@/lib/feeds/vehicles';
-import { fetchParkingLayer } from '@/lib/feeds/mobility';
 import {
-  fetchAirLayer,
-  fetchIotLayer,
-  fetchRoadworksLayer,
-  fetchWaterLayer,
-  fetchWeatherLayer,
-} from '@/lib/feeds/environment';
+  buildBusTrafficCorridors,
+  computeCityStressScore,
+  fetchLiveVehicles,
+  fetchSwuPulse,
+} from '@/lib/feeds/vehicles';
+import { fetchParkingLayer } from '@/lib/feeds/mobility';
+import { fetchRoadworksLayer, fetchWaterLayer, fetchWeatherLayer } from '@/lib/feeds/environment';
 import type { CityPulseResponse, FeedMeta } from '@/lib/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const pulse = await withServerCache<CityPulseResponse>('city-pulse-v2', 45_000, async () => {
-    const [vehicles, swu, parking, weather, water, air, iot, roadworks] = await Promise.all([
+  const pulse = await withServerCache<CityPulseResponse>('city-pulse-v21', 45_000, async () => {
+    // Lean parallel core fetch only (no slow extra lookups) for instant City-Pulse response
+    const [vehicles, swu, parking, weather, roadworks, water] = await Promise.all([
       fetchLiveVehicles(),
       fetchSwuPulse(),
       fetchParkingLayer(),
       fetchWeatherLayer(),
-      fetchWaterLayer(),
-      fetchAirLayer(),
-      fetchIotLayer(),
       fetchRoadworksLayer(),
+      fetchWaterLayer(),
     ]);
 
     const liveGarages = (parking.parking ?? []).filter((g) => g.isLive && g.vacant !== null);
@@ -38,13 +36,20 @@ export async function GET() {
       vehicles.counts.highspeed_rail +
       vehicles.counts.coach;
 
-    const waterList = water.water ?? [];
-    const donau = waterList.find((g) => g.water.toLowerCase().includes('donau') && g.levelCm !== null);
-    const waterTemp = waterList.find((g) => g.waterTempC !== null)?.waterTempC ?? null;
-    const maxFloodClass = waterList.reduce((m, g) => Math.max(m, g.floodClass), 0);
-
+    const trafficInfo = buildBusTrafficCorridors(vehicles);
     const rwList = roadworks.roadworks ?? [];
     const ninaCount = rwList.filter((r) => r.severity === 'nina').length;
+    const autobahnCount = rwList.filter((r) => r.severity === 'autobahn').length;
+    const roadworksCount = rwList.length - ninaCount;
+    const maxFloodClass = (water.water ?? []).reduce((m, g) => Math.max(m, g.floodClass), 0);
+
+    const stress = computeCityStressScore({
+      parkingOccupancyPct: occupancyPct,
+      busAvgDelaySec: trafficInfo.busAvgDelaySec || (swu.avgDelaySec ?? 0),
+      roadworksCount,
+      ninaCount,
+      rainProbPct: weather.weather?.rainProbNext2h ?? null,
+    });
 
     const feeds: FeedMeta[] = [
       {
@@ -57,7 +62,7 @@ export async function GET() {
       },
       {
         id: 'swu-api',
-        label: 'SWU Live-Abfahrten & Pünktlichkeit',
+        label: 'SWU Live-Abfahrten & Bus-Stauradar',
         status: swu.sampleCount > 0 ? 'live' : 'offline',
         count: swu.sampleCount,
         license: 'CC-0 (SWU)',
@@ -65,14 +70,14 @@ export async function GET() {
       },
       ...parking.meta,
       ...weather.meta,
-      ...water.meta,
-      ...air.meta,
-      ...iot.meta,
       ...roadworks.meta,
+      ...water.meta,
     ];
 
     return {
       updatedAtIso: new Date().toISOString(),
+      stressScore: stress.score,
+      stressLabel: stress.label,
       parking: {
         vacant,
         total,
@@ -84,27 +89,23 @@ export async function GET() {
         avgDelaySec: swu.avgDelaySec,
         activeVehicles,
       },
+      traffic: {
+        state: trafficInfo.state,
+        busAvgDelaySec: trafficInfo.busAvgDelaySec,
+        roadworksCount,
+        autobahnCount,
+      },
       weather: {
         tempC: weather.weather?.tempC ?? null,
         windKmh: weather.weather?.windKmh ?? null,
         condition: weather.weather?.condition ?? 'klar',
-        aqiEu: weather.weather?.aqiEu ?? air.air?.aqiEu ?? null,
-      },
-      water: {
-        donauLevelCm: donau?.levelCm ?? null,
-        maxFloodClass,
-        waterTempC: waterTemp,
-      },
-      energy: {
-        spotPriceCtKwh: iot.iot?.energy.spotPriceCtKwh ?? null,
-        renewableSharePct: iot.iot?.energy.renewableSharePct ?? null,
+        icon: weather.weather?.icon ?? 'partly-cloudy-day',
+        aqiEu: weather.weather?.aqiEu ?? null,
+        rainProbNext2h: weather.weather?.rainProbNext2h ?? null,
       },
       alerts: {
         ninaCount,
-        roadworksCount: rwList.length - ninaCount,
-      },
-      radiation: {
-        meanUsv: air.air?.odlMeanUsv ?? null,
+        maxFloodClass,
       },
       feeds,
     };

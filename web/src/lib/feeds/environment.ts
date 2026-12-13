@@ -1,13 +1,15 @@
 import { z } from 'zod';
 import { readDataJson, withServerCache } from '@/lib/cache';
+import { buildBusTrafficCorridors, fetchLiveVehicles } from '@/lib/feeds/vehicles';
 import type {
   AircraftItem,
   AirStationItem,
-  FeedMeta,
+  BikeItem,
   IotItem,
   LayerResponse,
   RoadworkItem,
   WaterGaugeItem,
+  WeatherHourPoint,
   WeatherLayerPayload,
 } from '@/lib/types';
 
@@ -349,24 +351,34 @@ export async function fetchAirLayer(): Promise<LayerResponse> {
 }
 
 export async function fetchWeatherLayer(): Promise<LayerResponse> {
-  return withServerCache('layer-weather-v2', 60_000, async () => {
-    const nowIso = new Date().toISOString();
-    const [bs, om, rv] = await Promise.all([
+  return withServerCache('layer-weather-v21', 60_000, async () => {
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const dateStart = nowIso.slice(0, 10);
+    const tomorrowIso = new Date(now.getTime() + 36 * 3600_000).toISOString().slice(0, 10);
+
+    const [bs, bsHourly, om, rv] = await Promise.all([
       fetch('https://api.brightsky.dev/current_weather?lat=48.4011&lon=9.9876', {
         cache: 'no-store',
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(4500),
       })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch(
+        `https://api.brightsky.dev/weather?lat=48.4011&lon=9.9876&date=${dateStart}&last_date=${tomorrowIso}`,
+        { cache: 'no-store', signal: AbortSignal.timeout(4500) }
+      )
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch(
         'https://air-quality-api.open-meteo.com/v1/air-quality?latitude=48.4011&longitude=9.9876&current=european_aqi,uv_index',
-        { cache: 'no-store', signal: AbortSignal.timeout(6000) }
+        { cache: 'no-store', signal: AbortSignal.timeout(4500) }
       )
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
       fetch('https://api.rainviewer.com/public/weather-maps.json', {
         cache: 'no-store',
-        signal: AbortSignal.timeout(6000),
+        signal: AbortSignal.timeout(4500),
       })
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null),
@@ -375,21 +387,61 @@ export async function fetchWeatherLayer(): Promise<LayerResponse> {
     const w = (bs as { weather?: Record<string, unknown> } | null)?.weather ?? {};
     const curOm = (om as { current?: { european_aqi?: number; uv_index?: number } } | null)?.current ?? {};
     const past = (rv as { host?: string; radar?: { past?: Array<{ time: number; path: string }> } } | null)?.radar?.past ?? [];
-    const latestFrame = past.length > 0 ? past[past.length - 1] : null;
+    const radarFrames = past.slice(-6).map((f) => ({
+      timeIso: new Date(f.time * 1000).toISOString(),
+      path: f.path,
+    }));
+    const latestFrame = radarFrames.length > 0 ? radarFrames[radarFrames.length - 1] : null;
+
+    const rawHours = (bsHourly as { weather?: Array<Record<string, unknown>> } | null)?.weather ?? [];
+    const nowMs = now.getTime() - 30 * 60_000;
+    const hourly: WeatherHourPoint[] = [];
+    for (const h of rawHours) {
+      const ts = String(h.timestamp ?? '');
+      const ms = Date.parse(ts);
+      if (!Number.isFinite(ms) || ms < nowMs) continue;
+      const temp = typeof h.temperature === 'number' ? Math.round(h.temperature * 10) / 10 : null;
+      if (temp === null) continue;
+      const d = new Date(ms);
+      const hourLabel = d.toLocaleTimeString('de-DE', {
+        hour: '2-digit',
+        minute: '2-digit',
+        timeZone: 'Europe/Berlin',
+      });
+      hourly.push({
+        timeIso: ts,
+        hourLabel: hourLabel.slice(0, 2) + 'h',
+        tempC: temp,
+        rainProbPct: typeof h.precipitation_probability === 'number' ? Math.round(h.precipitation_probability) : 0,
+        rainMm: typeof h.precipitation === 'number' ? Math.round(h.precipitation * 10) / 10 : 0,
+        windKmh: typeof h.wind_speed === 'number' ? Math.round(h.wind_speed) : 0,
+        icon: String(h.icon ?? 'cloudy'),
+      });
+      if (hourly.length >= 12) break;
+    }
+
+    const rainProbNext2h =
+      hourly.length > 0
+        ? Math.max(...hourly.slice(0, 3).map((h) => h.rainProbPct))
+        : null;
 
     const weather: WeatherLayerPayload = {
       updatedAtIso: nowIso,
-      tempC: typeof w.temperature === 'number' ? Math.round(w.temperature * 10) / 10 : null,
+      tempC: typeof w.temperature === 'number' ? Math.round(w.temperature * 10) / 10 : (hourly[0]?.tempC ?? null),
       feelsLikeC: typeof w.dew_point === 'number' ? Math.round(w.dew_point * 10) / 10 : null,
       humidityPct: typeof w.relative_humidity === 'number' ? Math.round(w.relative_humidity) : null,
-      windKmh: typeof w.wind_speed_10 === 'number' ? Math.round(w.wind_speed_10) : null,
+      windKmh: typeof w.wind_speed_10 === 'number' ? Math.round(w.wind_speed_10) : (hourly[0]?.windKmh ?? null),
       precipitationMm: typeof w.precipitation_60 === 'number' ? Math.round(w.precipitation_60 * 10) / 10 : null,
       condition: String(w.condition ?? w.icon ?? 'klar'),
+      icon: String(w.icon ?? hourly[0]?.icon ?? 'partly-cloudy-day'),
       aqiEu: typeof curOm.european_aqi === 'number' ? Math.round(curOm.european_aqi) : null,
       uvIndex: typeof curOm.uv_index === 'number' ? Math.round(curOm.uv_index * 10) / 10 : null,
+      rainProbNext2h,
       radarHost: (rv as { host?: string } | null)?.host ?? null,
       radarPath: latestFrame?.path ?? null,
-      radarTimeIso: latestFrame ? new Date(latestFrame.time * 1000).toISOString() : null,
+      radarTimeIso: latestFrame?.timeIso ?? null,
+      radarFrames,
+      hourly,
     };
 
     return {
@@ -399,9 +451,9 @@ export async function fetchWeatherLayer(): Promise<LayerResponse> {
       meta: [
         {
           id: 'brightsky-dwd',
-          label: 'Bright Sky / DWD Ulm-Mähringen',
+          label: 'Bright Sky / DWD Ulm-Mähringen (12h Prognose)',
           status: weather.tempC !== null ? 'live' : 'offline',
-          count: weather.tempC !== null ? 1 : 0,
+          count: hourly.length || 1,
           license: 'DWD Open Data (CC BY 4.0)',
           updatedAtIso: nowIso,
         },
@@ -409,7 +461,7 @@ export async function fetchWeatherLayer(): Promise<LayerResponse> {
           id: 'rainviewer',
           label: 'RainViewer Live-Regenradar',
           status: weather.radarPath ? 'live' : 'offline',
-          count: weather.radarPath ? 1 : 0,
+          count: radarFrames.length,
           license: 'RainViewer Public API',
           updatedAtIso: weather.radarTimeIso,
         },
@@ -751,3 +803,169 @@ export async function fetchIotLayer(): Promise<LayerResponse> {
     };
   });
 }
+
+/** Live urban congestion & traffic flow radar derived from real-time bus delays + A7/A8 + closures. */
+export async function fetchTrafficLayer(): Promise<LayerResponse> {
+  return withServerCache('layer-traffic-v21', 20_000, async () => {
+    const nowIso = new Date().toISOString();
+    const [vehicles, rw] = await Promise.all([fetchLiveVehicles(), fetchRoadworksLayer()]);
+    const busTraffic = buildBusTrafficCorridors(vehicles);
+
+    // Add full road closures from BEMaS as jam lines
+    const closureCorridors = (rw.roadworks ?? [])
+      .filter((r) => r.severity === 'closure' && r.coords && r.coords.length >= 2)
+      .map((r) => ({
+        id: `closure-${r.id}`,
+        label: `${r.road}: ${r.title}`,
+        severity: 'jam' as const,
+        delaySec: 600,
+        source: 'closure' as const,
+        lat: r.lat,
+        lon: r.lon,
+        coords: r.coords!,
+      }));
+
+    const corridors = [...busTraffic.corridors, ...closureCorridors];
+
+    return {
+      layer: 'traffic',
+      updatedAtIso: nowIso,
+      status: corridors.length > 0 ? 'live' : 'cached',
+      meta: [
+        {
+          id: 'traffic-bus-radar',
+          label: 'Live-Stauradar (Bus-Korridore + Sperrungen)',
+          status: busTraffic.corridors.length > 0 ? 'live' : 'offline',
+          count: corridors.length,
+          license: 'Open Data DELFI / BEMaS',
+          updatedAtIso: nowIso,
+        },
+      ],
+      traffic: {
+        state: busTraffic.state,
+        busAvgDelaySec: busTraffic.busAvgDelaySec,
+        corridors,
+      },
+    };
+  });
+}
+
+/** Live Ulm (Blautal Lupferbrücke) & Neu-Ulm (Kasernstraße) bike counters + swu2go e-fleet. */
+export async function fetchBikesLayer(): Promise<LayerResponse> {
+  return withServerCache('layer-bikes-v21', 90_000, async () => {
+    const nowIso = new Date().toISOString();
+    const items: BikeItem[] = [];
+
+    const [snap, swu2goStations, swu2goBikes] = await Promise.all([
+      readDataJson<{
+        updatedAt?: string;
+        counters?: Array<{
+          id: string;
+          name: string;
+          city: 'ulm' | 'neu-ulm';
+          lat: number | null;
+          lon: number | null;
+          status: string;
+          todayCount?: number | null;
+          yesterdayCount?: number | null;
+          last7Days?: Array<{ date: string; count: number }>;
+        }>;
+      }>('bike-counters.json'),
+      fetch('https://api.mobidata-bw.de/sharing/gbfs/v2/swu2go/station_information', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+      fetch('https://api.mobidata-bw.de/sharing/gbfs/v2/swu2go/free_bike_status', {
+        cache: 'no-store',
+        signal: AbortSignal.timeout(4500),
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null),
+    ]);
+
+    for (const c of snap?.counters ?? []) {
+      if (c.status !== 'ok' || typeof c.lat !== 'number' || typeof c.lon !== 'number') continue;
+      const days = c.last7Days ?? [];
+      const latest = days.length > 0 ? days[days.length - 1] : null;
+      items.push({
+        id: `bike-${c.id}`,
+        name: c.name,
+        city: c.city,
+        kind: 'counter',
+        lat: c.lat,
+        lon: c.lon,
+        latestCount: c.todayCount ?? c.yesterdayCount ?? latest?.count ?? null,
+        latestDate: latest?.date ?? null,
+        last7Days: days.map((d) => d.count),
+        batteryPct: null,
+        rangeKm: null,
+      });
+    }
+
+    // Add live swu2go E-Sharing vehicles with real battery % & km range at their stations
+    const stCoords = new Map<string, { name: string; lat: number; lon: number }>();
+    for (const s of (swu2goStations as { data?: { stations?: Array<{ station_id: string; name: string; lat: number; lon: number }> } } | null)?.data?.stations ?? []) {
+      stCoords.set(s.station_id, { name: s.name, lat: s.lat, lon: s.lon });
+    }
+    const groupedByStation = new Map<string, { count: number; maxBat: number | null; maxRange: number | null }>();
+    for (const b of (swu2goBikes as { data?: { bikes?: Array<{ station_id?: string; current_fuel_percent?: number; current_range_meters?: number; is_disabled?: boolean; is_reserved?: boolean }> } } | null)?.data?.bikes ?? []) {
+      if (!b.station_id || b.is_disabled || b.is_reserved) continue;
+      const prev = groupedByStation.get(b.station_id) ?? { count: 0, maxBat: null, maxRange: null };
+      prev.count += 1;
+      if (typeof b.current_fuel_percent === 'number') {
+        const pct = Math.round(b.current_fuel_percent * 100);
+        prev.maxBat = prev.maxBat === null ? pct : Math.max(prev.maxBat, pct);
+      }
+      if (typeof b.current_range_meters === 'number') {
+        const km = Math.round(b.current_range_meters / 1000);
+        prev.maxRange = prev.maxRange === null ? km : Math.max(prev.maxRange, km);
+      }
+      groupedByStation.set(b.station_id, prev);
+    }
+    for (const [sid, agg] of groupedByStation.entries()) {
+      const st = stCoords.get(sid);
+      if (!st) continue;
+      items.push({
+        id: `swu2go-${sid}`,
+        name: `swu2go ${st.name}`,
+        city: st.lon > 9.998 && st.lat < 48.397 ? 'neu-ulm' : 'ulm',
+        kind: 'swu2go',
+        lat: st.lat,
+        lon: st.lon,
+        latestCount: agg.count,
+        latestDate: nowIso.slice(0, 10),
+        last7Days: [],
+        batteryPct: agg.maxBat,
+        rangeKm: agg.maxRange,
+      });
+    }
+
+    return {
+      layer: 'bikes',
+      updatedAtIso: snap?.updatedAt ?? nowIso,
+      status: items.length > 0 ? 'live' : 'cached',
+      meta: [
+        {
+          id: 'eco-counter-both',
+          label: 'Radzähler Ulm (Lupferbrücke) & Neu-Ulm (Kasernstr.)',
+          status: items.some((i) => i.kind === 'counter') ? 'live' : 'offline',
+          count: items.filter((i) => i.kind === 'counter').length,
+          license: 'MobiData BW / Eco-Counter',
+          updatedAtIso: snap?.updatedAt ?? null,
+        },
+        {
+          id: 'swu2go-live',
+          label: 'swu2go Live E-Sharing (Akku & Reichweite)',
+          status: items.some((i) => i.kind === 'swu2go') ? 'live' : 'offline',
+          count: items.filter((i) => i.kind === 'swu2go').length,
+          license: 'MobiData BW GBFS v2',
+          updatedAtIso: nowIso,
+        },
+      ],
+      bikes: items,
+    };
+  });
+}
+
