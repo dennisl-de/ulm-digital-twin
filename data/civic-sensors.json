@@ -1,45 +1,45 @@
 {
-  "updated_at_iso": "2026-12-14T21:52:00Z",
+  "updated_at_iso": "2026-12-15T15:52:00Z",
   "radiation": [
     {
       "id": "DEZ1317",
       "name": "Dornstadt",
       "lat": 48.47,
       "lon": 9.94,
-      "value_usv_h": 0.131,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.127,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1318",
       "name": "Ehingen",
       "lat": 48.27,
       "lon": 9.73,
-      "value_usv_h": 0.107,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.11,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1841",
       "name": "Gerlenhofen",
       "lat": 48.35,
       "lon": 10.04,
-      "value_usv_h": 0.109,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.107,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1833",
       "name": "Günzburg",
       "lat": 48.46,
       "lon": 10.26,
-      "value_usv_h": 0.096,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.095,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ2220",
       "name": "Hermaringen",
       "lat": 48.6,
       "lon": 10.25,
-      "value_usv_h": 0.113,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.109,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1834",
@@ -47,23 +47,23 @@
       "lat": 48.37,
       "lon": 10.3,
       "value_usv_h": 0.089,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ2823",
       "name": "Langenau",
       "lat": 48.5,
       "lon": 10.17,
-      "value_usv_h": 0.106,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.102,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1323",
       "name": "Schelklingen",
       "lat": 48.37,
       "lon": 9.74,
-      "value_usv_h": 0.084,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.082,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1331",
@@ -71,128 +71,128 @@
       "lat": 48.2,
       "lon": 9.78,
       "value_usv_h": 0.121,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ3456",
       "name": "Ulm OT Mähringen",
       "lat": 48.44,
       "lon": 9.92,
-      "value_usv_h": 0.083,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.085,
+      "timestamp": "2026-12-15T15:00:00Z"
     },
     {
       "id": "DEZ1842",
       "name": "Weißenhorn",
       "lat": 48.31,
       "lon": 10.17,
-      "value_usv_h": 0.103,
-      "timestamp": "2026-12-14T21:00:00Z"
+      "value_usv_h": 0.101,
+      "timestamp": "2026-12-15T15:00:00Z"
     }
   ],
   "energy": {
-    "spot_price_eur_mwh": 167.69,
-    "spot_price_ct_kwh": 16.77,
-    "renewable_share_pct": 56.2,
-    "solar_gw": 0.0,
-    "wind_gw": 27.91,
-    "load_gw": 61.97,
+    "spot_price_eur_mwh": 190.01,
+    "spot_price_ct_kwh": 19.0,
+    "renewable_share_pct": 57.2,
+    "solar_gw": 3.38,
+    "wind_gw": 27.67,
+    "load_gw": 66.02,
     "price_series_24h": [
       {
-        "ts": "2026-12-13T23:00:00Z",
-        "eurMwh": 179.62
+        "ts": "2026-12-14T23:00:00Z",
+        "eurMwh": 129.13
       },
       {
-        "ts": "2026-12-14T00:00:00Z",
-        "eurMwh": 172.78
+        "ts": "2026-12-15T00:00:00Z",
+        "eurMwh": 138.79
       },
       {
-        "ts": "2026-12-14T01:00:00Z",
-        "eurMwh": 163.4
+        "ts": "2026-12-15T01:00:00Z",
+        "eurMwh": 136.33
       },
       {
-        "ts": "2026-12-14T02:00:00Z",
-        "eurMwh": 160.66
+        "ts": "2026-12-15T02:00:00Z",
+        "eurMwh": 133.55
       },
       {
-        "ts": "2026-12-14T03:00:00Z",
-        "eurMwh": 158.81
+        "ts": "2026-12-15T03:00:00Z",
+        "eurMwh": 130.05
       },
       {
-        "ts": "2026-12-14T04:00:00Z",
-        "eurMwh": 154.4
+        "ts": "2026-12-15T04:00:00Z",
+        "eurMwh": 136.28
       },
       {
-        "ts": "2026-12-14T05:00:00Z",
-        "eurMwh": 152.22
+        "ts": "2026-12-15T05:00:00Z",
+        "eurMwh": 141.54
       },
       {
-        "ts": "2026-12-14T06:00:00Z",
-        "eurMwh": 225.35
+        "ts": "2026-12-15T06:00:00Z",
+        "eurMwh": 157.93
       },
       {
-        "ts": "2026-12-14T07:00:00Z",
-        "eurMwh": 252.54
+        "ts": "2026-12-15T07:00:00Z",
+        "eurMwh": 184.99
       },
       {
-        "ts": "2026-12-14T08:00:00Z",
-        "eurMwh": 256.62
+        "ts": "2026-12-15T08:00:00Z",
+        "eurMwh": 194.3
       },
       {
-        "ts": "2026-12-14T09:00:00Z",
-        "eurMwh": 257.54
+        "ts": "2026-12-15T09:00:00Z",
+        "eurMwh": 184.9
       },
       {
-        "ts": "2026-12-14T10:00:00Z",
-        "eurMwh": 253.75
+        "ts": "2026-12-15T10:00:00Z",
+        "eurMwh": 174.63
       },
       {
-        "ts": "2026-12-14T11:00:00Z",
-        "eurMwh": 227.13
+        "ts": "2026-12-15T11:00:00Z",
+        "eurMwh": 167.03
       },
       {
-        "ts": "2026-12-14T12:00:00Z",
-        "eurMwh": 219.9
+        "ts": "2026-12-15T12:00:00Z",
+        "eurMwh": 168.33
       },
       {
-        "ts": "2026-12-14T13:00:00Z",
-        "eurMwh": 215.88
+        "ts": "2026-12-15T13:00:00Z",
+        "eurMwh": 171.35
       },
       {
-        "ts": "2026-12-14T14:00:00Z",
-        "eurMwh": 216.33
+        "ts": "2026-12-15T14:00:00Z",
+        "eurMwh": 189.73
       },
       {
-        "ts": "2026-12-14T15:00:00Z",
-        "eurMwh": 207.85
+        "ts": "2026-12-15T15:00:00Z",
+        "eurMwh": 199.91
       },
       {
-        "ts": "2026-12-14T16:00:00Z",
-        "eurMwh": 244.91
+        "ts": "2026-12-15T16:00:00Z",
+        "eurMwh": 190.01
       },
       {
-        "ts": "2026-12-14T17:00:00Z",
-        "eurMwh": 219.0
+        "ts": "2026-12-15T17:00:00Z",
+        "eurMwh": 190.68
       },
       {
-        "ts": "2026-12-14T18:00:00Z",
-        "eurMwh": 204.05
+        "ts": "2026-12-15T18:00:00Z",
+        "eurMwh": 182.0
       },
       {
-        "ts": "2026-12-14T19:00:00Z",
-        "eurMwh": 181.59
+        "ts": "2026-12-15T19:00:00Z",
+        "eurMwh": 176.77
       },
       {
-        "ts": "2026-12-14T20:00:00Z",
-        "eurMwh": 178.74
+        "ts": "2026-12-15T20:00:00Z",
+        "eurMwh": 168.47
       },
       {
-        "ts": "2026-12-14T21:00:00Z",
-        "eurMwh": 172.36
+        "ts": "2026-12-15T21:00:00Z",
+        "eurMwh": 165.11
       },
       {
-        "ts": "2026-12-14T22:00:00Z",
-        "eurMwh": 167.69
+        "ts": "2026-12-15T22:00:00Z",
+        "eurMwh": 152.99
       }
     ]
   },
@@ -200,14 +200,14 @@
   "iot_nodes": [
     {
       "id": "kluga-parkbank",
-      "label": "KLUGA parkbank-01",
+      "label": "KLUGA parkbank-02",
       "category": "climate",
       "lat": 48.3986,
       "lon": 9.9912,
-      "value": 5.9,
+      "value": 7.2,
       "unit": "°C",
-      "secondary": "83% rF",
-      "timestamp": "2026-12-14T21:52:51"
+      "secondary": "81% rF",
+      "timestamp": "2026-12-15T15:51:21"
     },
     {
       "id": "kluga-weather",
@@ -217,8 +217,8 @@
       "lon": 9.9845,
       "value": 0.0,
       "unit": "W/m²",
-      "secondary": "82% rF",
-      "timestamp": "2026-12-14T21:48:34"
+      "secondary": "71% rF",
+      "timestamp": "2026-12-15T16:42:24"
     },
     {
       "id": "kluga-glatteis",
@@ -226,10 +226,10 @@
       "category": "road",
       "lat": 48.4085,
       "lon": 9.9792,
-      "value": 5.4,
+      "value": 6.4,
       "unit": "°C",
       "secondary": "Fahrbahn-Status",
-      "timestamp": "2026-12-14T21:43:35"
+      "timestamp": "2026-12-15T15:43:35"
     },
     {
       "id": "lorapark-co2",
@@ -237,10 +237,10 @@
       "category": "air",
       "lat": 48.3973,
       "lon": 9.9903,
-      "value": 617.0,
+      "value": 651.0,
       "unit": "ppm",
       "secondary": "Showroom Weinhof 7",
-      "timestamp": "2026-12-14T21:38:45"
+      "timestamp": "2026-12-15T15:36:41"
     }
   ]
 }
