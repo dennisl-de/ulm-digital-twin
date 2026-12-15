@@ -84,9 +84,9 @@ describe('parseTransitousTrips', () => {
     expect(['Voll', 'Stau']).toContain(stress.label);
   });
 
-  it('builds oriented 3D extrusion polygons for moving buses and ICEs', async () => {
+  it('builds realistic multi-part 3D extrusion polygons for SWU eCitaro G buses, delays, and ICEs', async () => {
     const { buildVehicle3DFeatures } = await import('@/components/map-sprites');
-    const polys = buildVehicle3DFeatures([
+    const onTimeBus = buildVehicle3DFeatures([
       {
         id: 'bus-1',
         tripId: 't1',
@@ -104,8 +104,33 @@ describe('parseTransitousTrips', () => {
         realTime: true,
       },
     ]);
-    expect(polys).toHaveLength(2); // chassis + roof deck
-    expect(polys[0].geometry.coordinates[0]).toHaveLength(5);
-    expect(polys[1].properties?.height).toBeGreaterThan(polys[0].properties?.height as number);
+    // Articulated eCitaro G: front (7 parts) + bellows (1) + rear (6) = 14 parts
+    expect(onTimeBus.length).toBeGreaterThanOrEqual(10);
+    expect(onTimeBus.every((p) => p.geometry.coordinates[0].length === 5)).toBe(true);
+    const heights = onTimeBus.map((p) => Number(p.properties?.height ?? 0));
+    expect(Math.max(...heights)).toBeGreaterThan(3.2);
+    expect(onTimeBus.some((p) => p.properties?.color === '#1d7ed6')).toBe(true);
+
+    // Delayed bus adds a direct red outline rim (no giant circle)
+    const lateBus = buildVehicle3DFeatures([
+      {
+        id: 'bus-2',
+        tripId: 't2',
+        mode: 'bus',
+        line: '5',
+        color: '#2563eb',
+        fromName: 'A',
+        toName: 'B',
+        lon: 9.99,
+        lat: 48.4,
+        bearing: 45,
+        progress: 0.5,
+        etaSec: 30,
+        delaySec: 420,
+        realTime: true,
+      },
+    ]);
+    expect(lateBus.length).toBe(onTimeBus.length + 1);
+    expect(lateBus[0].properties?.color).toBe('#e11d48');
   });
 });
