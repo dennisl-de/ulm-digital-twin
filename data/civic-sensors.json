@@ -1,37 +1,37 @@
 {
-  "updated_at_iso": "2026-12-17T00:41:00Z",
+  "updated_at_iso": "2026-12-17T06:48:00Z",
   "radiation": [
     {
       "id": "DEZ1317",
       "name": "Dornstadt",
       "lat": 48.47,
       "lon": 9.94,
-      "value_usv_h": 0.135,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.133,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1318",
       "name": "Ehingen",
       "lat": 48.27,
       "lon": 9.73,
-      "value_usv_h": 0.117,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.114,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1841",
       "name": "Gerlenhofen",
       "lat": 48.35,
       "lon": 10.04,
-      "value_usv_h": 0.119,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.115,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1833",
       "name": "Günzburg",
       "lat": 48.46,
       "lon": 10.26,
-      "value_usv_h": 0.104,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.112,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ2220",
@@ -39,15 +39,15 @@
       "lat": 48.6,
       "lon": 10.25,
       "value_usv_h": 0.12,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1834",
       "name": "Ichenhausen",
       "lat": 48.37,
       "lon": 10.3,
-      "value_usv_h": 0.094,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.098,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ2823",
@@ -55,7 +55,7 @@
       "lat": 48.5,
       "lon": 10.17,
       "value_usv_h": 0.112,
-      "timestamp": "2026-12-16T22:00:00Z"
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1323",
@@ -63,23 +63,23 @@
       "lat": 48.37,
       "lon": 9.74,
       "value_usv_h": 0.086,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1331",
       "name": "Schemmerhofen OT Ingerk.",
       "lat": 48.2,
       "lon": 9.78,
-      "value_usv_h": 0.129,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.13,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ3456",
       "name": "Ulm OT Mähringen",
       "lat": 48.44,
       "lon": 9.92,
-      "value_usv_h": 0.09,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "value_usv_h": 0.089,
+      "timestamp": "2026-12-17T06:00:00Z"
     },
     {
       "id": "DEZ1842",
@@ -87,16 +87,16 @@
       "lat": 48.31,
       "lon": 10.17,
       "value_usv_h": 0.108,
-      "timestamp": "2026-12-17T00:00:00Z"
+      "timestamp": "2026-12-17T06:00:00Z"
     }
   ],
   "energy": {
-    "spot_price_eur_mwh": 113.19,
-    "spot_price_ct_kwh": 11.32,
-    "renewable_share_pct": null,
-    "solar_gw": null,
-    "wind_gw": null,
-    "load_gw": null,
+    "spot_price_eur_mwh": 184.87,
+    "spot_price_ct_kwh": 18.49,
+    "renewable_share_pct": 76.9,
+    "solar_gw": 0.0,
+    "wind_gw": 34.96,
+    "load_gw": 53.77,
     "price_series_24h": [
       {
         "ts": "2026-12-16T23:00:00Z",
@@ -204,10 +204,10 @@
       "category": "climate",
       "lat": 48.3986,
       "lon": 9.9912,
-      "value": 0.0,
+      "value": 2.5,
       "unit": "°C",
-      "secondary": "83% rF",
-      "timestamp": "2026-12-17T00:37:45"
+      "secondary": "84% rF",
+      "timestamp": "2026-12-17T06:47:44"
     },
     {
       "id": "kluga-weather",
@@ -218,7 +218,7 @@
       "value": 0.0,
       "unit": "W/m²",
       "secondary": "93% rF",
-      "timestamp": "2026-12-17T00:48:56"
+      "timestamp": "2026-12-17T07:00:12"
     },
     {
       "id": "kluga-glatteis",
@@ -226,10 +226,10 @@
       "category": "road",
       "lat": 48.4085,
       "lon": 9.9792,
-      "value": -1.5,
+      "value": -0.5,
       "unit": "°C",
       "secondary": "Fahrbahn-Status",
-      "timestamp": "2026-12-17T00:33:36"
+      "timestamp": "2026-12-17T06:43:32"
     },
     {
       "id": "lorapark-co2",
@@ -237,10 +237,10 @@
       "category": "air",
       "lat": 48.3973,
       "lon": 9.9903,
-      "value": 474.0,
+      "value": 443.0,
       "unit": "ppm",
       "secondary": "Showroom Weinhof 7",
-      "timestamp": "2026-12-17T00:37:05"
+      "timestamp": "2026-12-17T06:37:09"
     }
   ]
 }
