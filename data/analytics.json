@@ -1,42 +1,42 @@
 {
-  "generatedAtIso": "2026-12-18T19:23:00Z",
+  "generatedAtIso": "2026-12-18T22:57:00Z",
   "archive": {
-    "totalSnapshots": 28,
-    "totalParquetBytes": 39670,
+    "totalSnapshots": 29,
+    "totalParquetBytes": 40056,
     "firstSnapshotIso": "2026-12-07T09:02:00Z",
-    "lastSnapshotIso": "2026-12-18T19:23:00Z",
+    "lastSnapshotIso": "2026-12-18T22:57:00Z",
     "rowCounts": {
-      "parking": 361,
-      "transit": 252,
-      "environment": 28,
-      "civic": 15,
+      "parking": 374,
+      "transit": 261,
+      "environment": 29,
+      "civic": 16,
       "fuel": 0,
       "rail": 0
     },
     "files": [
       {
         "path": "2026-12/autobahn.parquet",
-        "bytes": 3497
+        "bytes": 3529
       },
       {
         "path": "2026-12/civic.parquet",
-        "bytes": 4348
+        "bytes": 4372
       },
       {
         "path": "2026-12/climate.parquet",
-        "bytes": 7588
+        "bytes": 7783
       },
       {
         "path": "2026-12/environment.parquet",
-        "bytes": 7372
+        "bytes": 7394
       },
       {
         "path": "2026-12/parking.parquet",
-        "bytes": 5137
+        "bytes": 5211
       },
       {
         "path": "2026-12/river_gauges.parquet",
-        "bytes": 3180
+        "bytes": 3186
       },
       {
         "path": "2026-12/roadworks_stats.parquet",
@@ -44,7 +44,7 @@
       },
       {
         "path": "2026-12/transit.parquet",
-        "bytes": 6601
+        "bytes": 6634
       }
     ]
   },
@@ -53,15 +53,14 @@
       "mbw-45806": {
         "id": "mbw-45806",
         "name": "Ulm (Lehr) B10",
-        "latestVacant": 37,
+        "latestVacant": 40,
         "total": 96,
-        "latestOccupancyPct": 61,
+        "latestOccupancyPct": 58,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          75,
           53,
           80,
           61,
@@ -84,13 +83,14 @@
           53,
           55,
           59,
-          61
+          61,
+          58
         ]
       },
       "mbw-472": {
         "id": "mbw-472",
         "name": "Parkhaus Helmholtzstraße",
-        "latestVacant": 248,
+        "latestVacant": 250,
         "total": 540,
         "latestOccupancyPct": 54,
         "deltaVacantPerHour": null,
@@ -98,7 +98,6 @@
         "daysCollected": 11,
         "forecastMinDays": 14,
         "sparklinePct": [
-          90,
           91,
           93,
           93,
@@ -121,21 +120,21 @@
           63,
           87,
           57,
+          54,
           54
         ]
       },
       "ulm-1": {
         "id": "ulm-1",
         "name": "Am Rathaus",
-        "latestVacant": 19,
+        "latestVacant": 292,
         "total": 558,
-        "latestOccupancyPct": 97,
+        "latestOccupancyPct": 48,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          100,
           20,
           100,
           25,
@@ -158,7 +157,8 @@
           16,
           37,
           100,
-          97
+          97,
+          48
         ]
       },
       "ulm-10": {
@@ -201,15 +201,14 @@
       "ulm-13": {
         "id": "ulm-13",
         "name": "Sedelhöfe",
-        "latestVacant": 407,
+        "latestVacant": 575,
         "total": 676,
-        "latestOccupancyPct": 40,
+        "latestOccupancyPct": 15,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          39,
           12,
           38,
           13,
@@ -232,21 +231,21 @@
           12,
           20,
           37,
-          40
+          40,
+          15
         ]
       },
       "ulm-2": {
         "id": "ulm-2",
         "name": "Salzstadel",
-        "latestVacant": 59,
+        "latestVacant": 314,
         "total": 511,
-        "latestOccupancyPct": 88,
+        "latestOccupancyPct": 39,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          97,
           25,
           93,
           29,
@@ -269,21 +268,21 @@
           28,
           49,
           91,
-          88
+          88,
+          39
         ]
       },
       "ulm-3": {
         "id": "ulm-3",
         "name": "Deutschhaus",
-        "latestVacant": 102,
+        "latestVacant": 443,
         "total": 596,
-        "latestOccupancyPct": 83,
+        "latestOccupancyPct": 26,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          86,
           8,
           91,
           13,
@@ -306,21 +305,21 @@
           7,
           23,
           85,
-          83
+          83,
+          26
         ]
       },
       "ulm-4": {
         "id": "ulm-4",
         "name": "Fischerviertel",
-        "latestVacant": 14,
+        "latestVacant": 211,
         "total": 371,
-        "latestOccupancyPct": 96,
+        "latestOccupancyPct": 43,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          85,
           27,
           88,
           25,
@@ -343,21 +342,21 @@
           22,
           41,
           94,
-          96
+          96,
+          43
         ]
       },
       "ulm-5": {
         "id": "ulm-5",
         "name": "CCU Nord",
-        "latestVacant": 393,
+        "latestVacant": 0,
         "total": 400,
-        "latestOccupancyPct": 2,
+        "latestOccupancyPct": 100,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          61,
           100,
           69,
           100,
@@ -380,21 +379,21 @@
           100,
           45,
           15,
-          2
+          2,
+          100
         ]
       },
       "ulm-6": {
         "id": "ulm-6",
         "name": "CCU Süd",
-        "latestVacant": 85,
+        "latestVacant": 71,
         "total": 234,
-        "latestOccupancyPct": 64,
+        "latestOccupancyPct": 70,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          42,
           50,
           50,
           49,
@@ -417,21 +416,21 @@
           56,
           78,
           40,
-          64
+          64,
+          70
         ]
       },
       "ulm-7": {
         "id": "ulm-7",
         "name": "Theater",
-        "latestVacant": 4,
+        "latestVacant": 66,
         "total": 74,
-        "latestOccupancyPct": 95,
+        "latestOccupancyPct": 11,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          100,
           100,
           100,
           100,
@@ -454,21 +453,21 @@
           100,
           100,
           100,
-          95
+          95,
+          11
         ]
       },
       "ulm-8": {
         "id": "ulm-8",
         "name": "Am Bahnhof",
-        "latestVacant": 164,
+        "latestVacant": 394,
         "total": 551,
-        "latestOccupancyPct": 70,
+        "latestOccupancyPct": 28,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          68,
           30,
           72,
           35,
@@ -491,21 +490,21 @@
           21,
           31,
           82,
-          70
+          70,
+          28
         ]
       },
       "ulm-9": {
         "id": "ulm-9",
         "name": "Frauenstraße",
-        "latestVacant": 253,
+        "latestVacant": 612,
         "total": 770,
-        "latestOccupancyPct": 67,
+        "latestOccupancyPct": 21,
         "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 12,
         "forecastMinDays": 14,
         "sparklinePct": [
-          52,
           11,
           63,
           15,
@@ -528,7 +527,8 @@
           12,
           27,
           61,
-          67
+          67,
+          21
         ]
       }
     },
@@ -700,98 +700,104 @@
         "vacant": 1785,
         "total": 5447,
         "occupancyPct": 67
+      },
+      {
+        "ts": "2026-12-18T22:57:00Z",
+        "vacant": 3268,
+        "total": 5447,
+        "occupancyPct": 40
       }
     ]
   },
   "transit": {
     "ulm": {
-      "avgPunctualPct": 72.3,
-      "avgDelaySec": 72.0
+      "avgPunctualPct": 73.5,
+      "avgDelaySec": 69.0
     },
     "neuUlm": {
-      "avgPunctualPct": 75.6,
-      "avgDelaySec": 63.0
+      "avgPunctualPct": 76.7,
+      "avgDelaySec": 61.0
     },
     "hubs": [
       {
         "stopCode": "WBPL",
         "stopName": "Willy-Brandt-Platz",
         "city": "ulm",
-        "samples": 23,
-        "avgPunctualPct": 78.7,
-        "avgDelaySec": 115.0,
+        "samples": 24,
+        "avgPunctualPct": 79.6,
+        "avgDelaySec": 110.0,
         "maxDelaySec": 16671
       },
       {
         "stopCode": "ZUP",
         "stopName": "Neu-Ulm ZUP",
         "city": "neu-ulm",
-        "samples": 22,
-        "avgPunctualPct": 65.9,
-        "avgDelaySec": 85.0,
+        "samples": 23,
+        "avgPunctualPct": 67.3,
+        "avgDelaySec": 82.0,
         "maxDelaySec": 886
       },
       {
         "stopCode": "HONU",
         "stopName": "Hochschule Neu-Ulm",
         "city": "neu-ulm",
-        "samples": 22,
-        "avgPunctualPct": 72.1,
-        "avgDelaySec": 84.0,
+        "samples": 23,
+        "avgPunctualPct": 73.3,
+        "avgDelaySec": 81.0,
         "maxDelaySec": 886
       },
       {
         "stopCode": "THEA",
         "stopName": "Theater",
         "city": "ulm",
-        "samples": 23,
-        "avgPunctualPct": 67.4,
-        "avgDelaySec": 79.0,
+        "samples": 24,
+        "avgPunctualPct": 68.8,
+        "avgDelaySec": 76.0,
         "maxDelaySec": 2515
       },
       {
         "stopCode": "EHI",
         "stopName": "Ehinger Tor",
         "city": "ulm",
-        "samples": 24,
-        "avgPunctualPct": 70.8,
-        "avgDelaySec": 74.0,
+        "samples": 25,
+        "avgPunctualPct": 72.0,
+        "avgDelaySec": 71.0,
         "maxDelaySec": 2256
       },
       {
         "stopCode": "HBF",
         "stopName": "Hauptbahnhof",
         "city": "ulm",
-        "samples": 23,
-        "avgPunctualPct": 65.7,
-        "avgDelaySec": 68.0,
+        "samples": 24,
+        "avgPunctualPct": 67.1,
+        "avgDelaySec": 66.0,
         "maxDelaySec": 771
       },
       {
         "stopCode": "RATH",
         "stopName": "Rathaus Ulm",
         "city": "ulm",
-        "samples": 22,
-        "avgPunctualPct": 69.1,
-        "avgDelaySec": 62.0,
+        "samples": 23,
+        "avgPunctualPct": 70.4,
+        "avgDelaySec": 59.0,
         "maxDelaySec": 771
       },
       {
         "stopCode": "UNIS",
         "stopName": "Universität Süd",
         "city": "ulm",
-        "samples": 23,
-        "avgPunctualPct": 82.2,
-        "avgDelaySec": 32.0,
+        "samples": 24,
+        "avgPunctualPct": 82.9,
+        "avgDelaySec": 30.0,
         "maxDelaySec": 437
       },
       {
         "stopCode": "PETR",
         "stopName": "Petrusplatz (NU)",
         "city": "neu-ulm",
-        "samples": 22,
-        "avgPunctualPct": 89.0,
-        "avgDelaySec": 20.0,
+        "samples": 23,
+        "avgPunctualPct": 89.4,
+        "avgDelaySec": 19.0,
         "maxDelaySec": 379
       }
     ],
@@ -939,6 +945,12 @@
         "punctualPct": 77.8,
         "avgDelaySec": 33.0,
         "busDelaySec": 32.0
+      },
+      {
+        "ts": "2026-12-18T22:57:00Z",
+        "punctualPct": 100.0,
+        "avgDelaySec": 4.0,
+        "busDelaySec": 3.0
       }
     ]
   },
@@ -1251,6 +1263,17 @@
         "spotPriceEurMwh": 162.1,
         "renewablePct": 47.2,
         "odlMeanUsv": 0.116
+      },
+      {
+        "ts": "2026-12-18T22:57:00Z",
+        "tempC": -1.0,
+        "pm25": 12.3,
+        "aqiEu": 37,
+        "paxWifi": 17,
+        "waterTempC": 3.0,
+        "spotPriceEurMwh": 122.9,
+        "renewablePct": 54.4,
+        "odlMeanUsv": 0.119
       }
     ]
   },
