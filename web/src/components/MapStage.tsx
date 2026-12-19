@@ -53,49 +53,21 @@ const LAYER_CAMERA_FOCUS: Partial<Record<LayerId, { center: [number, number]; zo
   iot: { center: [9.991, 48.399], zoom: 13.6 },
 };
 
-/** Generate tiny perpendicular stop tick-marks along a trip polyline in exact route color. */
-function buildStopTickFeatures(trip: FullTripDetail): GeoJSON.Feature[] {
-  const features: GeoJSON.Feature[] = [];
-  const coords = trip.coords;
-  const tickHalfLen = 0.00042; // ~35m crisp dash across route line
-
-  for (let i = 0; i < trip.stops.length; i++) {
-    const s = trip.stops[i];
-    // Estimate local route tangent from nearest polyline segment or neighbor stop
-    let dx = 1;
-    let dy = 0;
-    if (i < trip.stops.length - 1) {
-      dx = trip.stops[i + 1].lon - s.lon;
-      dy = trip.stops[i + 1].lat - s.lat;
-    } else if (i > 0) {
-      dx = s.lon - trip.stops[i - 1].lon;
-      dy = s.lat - trip.stops[i - 1].lat;
-    } else if (coords.length >= 2) {
-      dx = coords[1][0] - coords[0][0];
-      dy = coords[1][1] - coords[0][1];
-    }
-    const len = Math.hypot(dx * 0.664, dy) || 1;
-    const nx = (-dy / len) * (tickHalfLen / 0.664);
-    const ny = ((dx * 0.664) / len) * tickHalfLen;
-
-    features.push({
-      type: 'Feature',
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [s.lon - nx, s.lat - ny],
-          [s.lon + nx, s.lat + ny],
-        ],
-      },
-      properties: {
-        color: trip.color,
-        name: s.name,
-        passed: s.passed,
-        isTerminal: i === 0 || i === trip.stops.length - 1,
-      },
-    });
-  }
-  return features;
+/** Build constant-pixel-size stop markers along a selected trip route. */
+function buildTripStopFeatures(trip: FullTripDetail): GeoJSON.Feature<GeoJSON.Point>[] {
+  return trip.stops.map((s, i) => ({
+    type: 'Feature',
+    geometry: {
+      type: 'Point',
+      coordinates: [s.lon, s.lat],
+    },
+    properties: {
+      color: trip.color,
+      name: s.name,
+      passed: s.passed,
+      isTerminal: i === 0 || i === trip.stops.length - 1,
+    },
+  }));
 }
 
 interface MapStageProps {
@@ -221,7 +193,7 @@ export function MapStage({
       });
     }
 
-    // 4. Full Selected Vehicle Route + Perpendicular Stop Ticks in exact line color
+    // 4. Full Selected Vehicle Route + Constant-Size Stop Dots (always compact at every zoom!)
     if (!map.getSource('trip-corridor')) {
       map.addSource('trip-corridor', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -231,8 +203,8 @@ export function MapStage({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': 11,
-          'line-opacity': 0.22,
+          'line-width': 8,
+          'line-opacity': 0.2,
         },
       });
       map.addLayer({
@@ -242,33 +214,44 @@ export function MapStage({
         layout: { 'line-cap': 'round', 'line-join': 'round' },
         paint: {
           'line-color': ['get', 'color'],
-          'line-width': 4,
+          'line-width': 3.5,
           'line-opacity': 0.95,
         },
       });
     }
-    if (!map.getSource('trip-stop-ticks')) {
-      map.addSource('trip-stop-ticks', { type: 'geojson', data: EMPTY_FC });
+    if (!map.getSource('trip-stops')) {
+      map.addSource('trip-stops', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
-        id: 'trip-stop-ticks-halo',
-        type: 'line',
-        source: 'trip-stop-ticks',
-        layout: { 'line-cap': 'round' },
+        id: 'trip-stops-circle',
+        type: 'circle',
+        source: 'trip-stops',
         paint: {
-          'line-color': '#ffffff',
-          'line-width': ['case', ['get', 'isTerminal'], 7.5, 5.5],
-          'line-opacity': 0.9,
+          'circle-radius': ['case', ['get', 'isTerminal'], 5.2, 3.6],
+          'circle-color': ['case', ['get', 'isTerminal'], ['get', 'color'], '#ffffff'],
+          'circle-stroke-width': 2.2,
+          'circle-stroke-color': ['case', ['get', 'isTerminal'], '#ffffff', ['get', 'color']],
+          'circle-opacity': ['case', ['get', 'passed'], 0.45, 1],
+          'circle-stroke-opacity': ['case', ['get', 'passed'], 0.45, 1],
         },
       });
       map.addLayer({
-        id: 'trip-stop-ticks-line',
-        type: 'line',
-        source: 'trip-stop-ticks',
-        layout: { 'line-cap': 'round' },
+        id: 'trip-stops-label',
+        type: 'symbol',
+        source: 'trip-stops',
+        minzoom: 14.8,
+        layout: {
+          'text-field': ['get', 'name'],
+          'text-size': 10,
+          'text-font': ['Noto Sans Bold'],
+          'text-offset': [0, 1.15],
+          'text-anchor': 'top',
+          'text-allow-overlap': false,
+        },
         paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['case', ['get', 'isTerminal'], 4.5, 3],
-          'line-opacity': ['case', ['get', 'passed'], 0.45, 1],
+          'text-color': dark ? '#f8fafc' : '#0f172a',
+          'text-halo-color': dark ? '#0b1116' : '#ffffff',
+          'text-halo-width': 1.6,
+          'text-opacity': ['case', ['get', 'passed'], 0.55, 0.95],
         },
       });
     }
@@ -382,29 +365,18 @@ export function MapStage({
           'fill-extrusion-color': ['get', 'color'],
           'fill-extrusion-height': ['get', 'height'],
           'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-opacity': 0.96,
+          'fill-extrusion-opacity': 0.98,
+          'fill-extrusion-vertical-gradient': true,
         },
       });
     }
 
-    // 9. Zoom-Adaptive 2D Vehicles: Arrow far out (<13.6) -> Detailed Top-Down Bus/Tram/ICE/RE Models zoomed in (>=13.6)!
+    // 9. Zoom-Adaptive 2D Vehicles: Arrow far out (<13.6) -> Realistic Top-Down SWU/DB Models zoomed in (>=13.6)
+    //    Delays are shown as a crisp red/amber outline directly around the vehicle silhouette (no circles).
     if (!map.getSource('vehicles-src')) {
       map.addSource('vehicles-src', { type: 'geojson', data: EMPTY_FC });
-      map.addLayer({
-        id: 'vehicles-delay',
-        type: 'circle',
-        source: 'vehicles-src',
-        filter: ['>=', ['get', 'delaySec'], 180],
-        paint: {
-          'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 9, 15, 18],
-          'circle-color': 'transparent',
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': ['case', ['>=', ['get', 'delaySec'], 360], '#e11d48', '#f59e0b'],
-          'circle-stroke-opacity': 0.85,
-        },
-      });
 
-      // Far-out sleek directional arrow (zoom < 13.6)
+      // Far-out sleek directional arrow (zoom < 13.6) with direct SDF delay outline
       map.addLayer({
         id: 'vehicles-arrow',
         type: 'symbol',
@@ -425,26 +397,43 @@ export function MapStage({
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
-        paint: { 'icon-color': ['get', 'color'] },
+        paint: {
+          'icon-color': ['get', 'color'],
+          'icon-halo-color': [
+            'case',
+            ['>=', ['get', 'delaySec'], 360], '#e11d48',
+            ['>=', ['get', 'delaySec'], 180], '#f59e0b',
+            'rgba(0,0,0,0)',
+          ],
+          'icon-halo-width': ['case', ['>=', ['get', 'delaySec'], 180], 2.2, 0],
+        },
       });
 
-      // Zoomed-in crisp top-down 2D vehicle models (SWU Elektrobus, Tram, ICE, RE, FlixBus — zoom >= 13.6)
+      const modeExpr = (suffix: '' | '-amber' | '-red') => [
+        'match',
+        ['get', 'mode'],
+        'tram', `model-tram${suffix}`,
+        'highspeed_rail', `model-ice${suffix}`,
+        'regional_rail', `model-regio${suffix}`,
+        'coach', `model-coach${suffix}`,
+        `model-bus${suffix}`,
+      ];
+
+      // Zoomed-in realistic top-down 2D vehicle models (SWU eCitaro G, Avenio Tram, ICE, RE, FlixBus — zoom >= 13.6)
       map.addLayer({
         id: 'vehicles-model',
         type: 'symbol',
         source: 'vehicles-src',
         minzoom: 13.6,
         layout: {
+          visibility: is3DRef.current ? 'none' : 'visible',
           'icon-image': [
-            'match',
-            ['get', 'mode'],
-            'tram', 'model-tram',
-            'highspeed_rail', 'model-ice',
-            'regional_rail', 'model-regio',
-            'coach', 'model-coach',
-            'model-bus',
-          ],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 13.6, 0.5, 16, 0.78, 18, 1.05],
+            'case',
+            ['>=', ['get', 'delaySec'], 360], modeExpr('-red'),
+            ['>=', ['get', 'delaySec'], 180], modeExpr('-amber'),
+            modeExpr(''),
+          ] as unknown as maplibregl.ExpressionSpecification,
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13.6, 0.44, 16, 0.72, 18, 0.98],
           'icon-rotate': ['get', 'bearing'],
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
@@ -714,13 +703,13 @@ export function MapStage({
     }
   }, [focusSeq, activeLayer]);
 
-  // Render FULL vehicle route + perpendicular stop ticks in exact line color
+  // Render FULL vehicle route + constant-size stop dots in exact line color
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
     const routeSrc = map.getSource('trip-corridor') as GeoJSONSource | undefined;
-    const tickSrc = map.getSource('trip-stop-ticks') as GeoJSONSource | undefined;
-    if (!routeSrc || !tickSrc) return;
+    const stopsSrc = map.getSource('trip-stops') as GeoJSONSource | undefined;
+    if (!routeSrc || !stopsSrc) return;
 
     if (selected?.kind === 'vehicle') {
       if (selectedTrip && selectedTrip.tripId === selected.data.tripId && selectedTrip.coords.length >= 2) {
@@ -734,9 +723,9 @@ export function MapStage({
             },
           ],
         });
-        tickSrc.setData({
+        stopsSrc.setData({
           type: 'FeatureCollection',
-          features: buildStopTickFeatures(selectedTrip),
+          features: buildTripStopFeatures(selectedTrip),
         });
       } else if (vehiclesData) {
         // Immediate fallback polyline while full trip loads (<120ms)
@@ -749,11 +738,11 @@ export function MapStage({
             properties: { color: selected.data.color },
           })),
         });
-        tickSrc.setData(EMPTY_FC);
+        stopsSrc.setData(EMPTY_FC);
       }
     } else {
       routeSrc.setData(EMPTY_FC);
-      tickSrc.setData(EMPTY_FC);
+      stopsSrc.setData(EMPTY_FC);
     }
   }, [selected, selectedTrip, vehiclesData]);
 
