@@ -1,102 +1,102 @@
 {
-  "updated_at_iso": "2026-12-20T08:58:00Z",
+  "updated_at_iso": "2026-12-20T15:05:00Z",
   "radiation": [
     {
       "id": "DEZ1317",
       "name": "Dornstadt",
       "lat": 48.47,
       "lon": 9.94,
-      "value_usv_h": 0.144,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.131,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1318",
       "name": "Ehingen",
       "lat": 48.27,
       "lon": 9.73,
-      "value_usv_h": 0.123,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.118,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1841",
       "name": "Gerlenhofen",
       "lat": 48.35,
       "lon": 10.04,
-      "value_usv_h": 0.128,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.114,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1833",
       "name": "Günzburg",
       "lat": 48.46,
       "lon": 10.26,
-      "value_usv_h": 0.117,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.103,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ2220",
       "name": "Hermaringen",
       "lat": 48.6,
       "lon": 10.25,
-      "value_usv_h": 0.142,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.117,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1834",
       "name": "Ichenhausen",
       "lat": 48.37,
       "lon": 10.3,
-      "value_usv_h": 0.114,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.096,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ2823",
       "name": "Langenau",
       "lat": 48.5,
       "lon": 10.17,
-      "value_usv_h": 0.132,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.105,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1323",
       "name": "Schelklingen",
       "lat": 48.37,
       "lon": 9.74,
-      "value_usv_h": 0.095,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.09,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1331",
       "name": "Schemmerhofen OT Ingerk.",
       "lat": 48.2,
       "lon": 9.78,
-      "value_usv_h": 0.14,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.132,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ3456",
       "name": "Ulm OT Mähringen",
       "lat": 48.44,
       "lon": 9.92,
-      "value_usv_h": 0.104,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.089,
+      "timestamp": "2026-12-20T14:00:00Z"
     },
     {
       "id": "DEZ1842",
       "name": "Weißenhorn",
       "lat": 48.31,
       "lon": 10.17,
-      "value_usv_h": 0.118,
-      "timestamp": "2026-12-20T08:00:00Z"
+      "value_usv_h": 0.109,
+      "timestamp": "2026-12-20T14:00:00Z"
     }
   ],
   "energy": {
-    "spot_price_eur_mwh": 176.64,
-    "spot_price_ct_kwh": 17.66,
-    "renewable_share_pct": 38.8,
-    "solar_gw": 0.07,
-    "wind_gw": 11.86,
-    "load_gw": 48.03,
+    "spot_price_eur_mwh": 220.53,
+    "spot_price_ct_kwh": 22.05,
+    "renewable_share_pct": 27.9,
+    "solar_gw": 5.2,
+    "wind_gw": 3.71,
+    "load_gw": 54.91,
     "price_series_24h": [
       {
         "ts": "2026-12-19T23:00:00Z",
@@ -200,14 +200,14 @@
   "iot_nodes": [
     {
       "id": "kluga-parkbank",
-      "label": "KLUGA sportplatz-01",
+      "label": "KLUGA parkbank-04",
       "category": "climate",
       "lat": 48.3986,
       "lon": 9.9912,
-      "value": 3.6,
+      "value": 5.1,
       "unit": "°C",
       "secondary": "91% rF",
-      "timestamp": "2026-12-20T08:57:57"
+      "timestamp": "2026-12-20T15:03:52"
     },
     {
       "id": "kluga-weather",
@@ -215,10 +215,10 @@
       "category": "climate",
       "lat": 48.4018,
       "lon": 9.9845,
-      "value": 0.0,
+      "value": 28.0,
       "unit": "W/m²",
-      "secondary": "92% rF",
-      "timestamp": "2026-12-20T08:55:18"
+      "secondary": "89% rF",
+      "timestamp": "2026-12-20T13:56:18"
     },
     {
       "id": "kluga-glatteis",
@@ -226,10 +226,10 @@
       "category": "road",
       "lat": 48.4085,
       "lon": 9.9792,
-      "value": 4.1,
+      "value": 5.4,
       "unit": "°C",
       "secondary": "Fahrbahn-Status",
-      "timestamp": "2026-12-20T08:53:35"
+      "timestamp": "2026-12-20T15:03:30"
     },
     {
       "id": "lorapark-co2",
@@ -237,10 +237,10 @@
       "category": "air",
       "lat": 48.3973,
       "lon": 9.9903,
-      "value": 422.0,
+      "value": 445.0,
       "unit": "ppm",
       "secondary": "Showroom Weinhof 7",
-      "timestamp": "2026-12-20T08:38:03"
+      "timestamp": "2026-12-20T15:05:29"
     }
   ]
 }
