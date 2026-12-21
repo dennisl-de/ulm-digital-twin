@@ -1,19 +1,43 @@
-# Ulm & Neu-Ulm Digital Twin (*UlmMining* + 3D Open-Data Platform)
+# Ulm & Neu-Ulm Live Data Hub (*UlmMining* + Interaktive Echtzeit-Karte)
 
-Öffentlicher, dauerhaft kostenloser (**0 €/Monat**) Open-Data Digital Twin und Langzeit-Datensammler für die Doppelstadt **Ulm & Neu-Ulm**.
+**Live:** [ulm-digital-twin.vercel.app](https://ulm-digital-twin.vercel.app) · **Kosten:** 0 €/Monat · **100 % Open Data**
 
-## Zwei Schichten
-1. **`collector/` (*UlmMining*):** Python-3.12-Harvester (`uv`, Pydantic v2, PyArrow Zstd Parquet). Läuft alle 15 Min per GitHub Actions (kostenlos im öffentlichen Repo), archiviert Live-Feeds unter `data/YYYY-MM/*.parquet`, aktualisiert `data/latest-summary.json` und filtert den 21-MB-BEMaS-Baustellen-Feed (MobiData BW) per Streaming-Parser in kompaktes `data/baustellen.geojson` (~22 KB).
-2. **`web/` (*Ulm & Neu-Ulm Twin 3D*):** Next.js-15-App mit **MapLibre GL 3D-Gebäuden**, **AWS Terrarium 3D-Gelände**, **Dark 3D | Daylight | Satellit 3D** (Esri World Imagery), collapsible **Layer-Drawer**, echtem **A→B Straßen-Routing** (HeiGIT OpenRouteService + OSRM-Fallback, ~750 ms Glow-Animation) und 4 Bereichen:
-   - **Mobilität:** 13 Live-Parkhäuser Ulm + 5 Neu-Ulm-Stammdaten, freies Start↔Ziel-Routing (Auto/Rad/Fuß + optional *via Parkhaus*), **Baustellen-Layer & Routen-Warnung** (BEMaS BW + A7/A8), 9 SWU-Knoten Ulm/Neu-Ulm + SWU-Bus-Stau-Radar.
-   - **Donau & Hochwasser:** 4 offizielle LHP-Pegel (Neu-Ulm/Donau, Wiblingen/Iller, Unterkirchberg, Blaubeuren), Ulmer Ultraschall-Hochwassersensor (Donauradweg/Blau) & Wassertemperatur.
-   - **Klima & Luft:** DWD Ulm-Mähringen, Ulmer Glatteis-Sensoren (Fahrbahntemperatur), Wetterstation Weinhof, Sensor.Community Feinstaub (PM2.5/PM10) + Open-Meteo AQI, Weinhof-Besucherstrom, optionaler Live-Flugzeug-Layer (`adsb.lol`).
-   - **UlmMining (Archiv):** Live-Auswertung der gesammelten Parquet-Zeitreihen (u. a. SWU-Pünktlichkeit Ulm vs. Neu-Ulm).
+Öffentliche Echtzeit-Karte und automatisiertes Langzeit-Datenarchiv für die Doppelstadt **Ulm & Neu-Ulm** — von Live-Bussen, Trams & Zügen über Parkhäuser, Spritpreise mit **Tank-Timing-Vorhersage**, E-Ladesäulen und Donau-Pegel bis hin zu Regenradar, Luftqualität, Gamma-Strahlung und kommunalen IoT-Sensoren.
 
-## Schnellstart
+---
 
-### 1. Collector (*UlmMining*)
-```powershell
+## Features
+
+### 1. Interaktive Live-Karte (`/`)
+- **ÖPNV & Bahn in Echtzeit (60 FPS):** Animierte SWU-Straßenbahnen, Busse, Regional- & Fernzüge entlang echter Strecken-Polylinien inkl. kompletter Linienroute + Haltestellen-Timeline bei Klick (Transitous / DELFI / MobiData BW + SWU-API).
+- **Parkhäuser Ulm & Neu-Ulm:** Alle 13 Live-Parkhäuser in Ulm an verifizierten Einfahrts-Koordinaten mit dynamischen Retina-Belegungspillen + 5 Neu-Ulm-Parkhäuser transparent als statischer Kapazitätskatalog (da Neu-Ulm keine offene Belegungs-API bereitstellt).
+- **Tanken & Preis-Kompass:** Live-Preise für **E10, Super E5 und Diesel** aller Tankstellen im 8-km-Umkreis um Ulm & Neu-Ulm (Tankerkönig / MTS-K) mit farbcodierten Preis-Pillen (günstigste Stationen grün hervorgehoben), authentischer Marken-Erkennung und direkter **Tank-Empfehlung**.
+- **Stau-Radar & Baustellen:** Rechtlich sauberes innerstädtisches Bus-Stauradar, BEMaS-Baustellen, Autobahn A7/A8-Warnungen sowie amtliche BBK-NINA-Meldungen.
+- **Umwelt, Wetter & IoT:** Live-Regenradar (RainViewer) + 12h-DWD-Prognose (Bright Sky), Donau-/Iller-/Blau-Pegel & Wassertemperatur, Sensor.Community-Feinstaub, BfS-ODL-Gamma-Sonden, Energy-Charts Börsenstrom/Ökostrom, Radzähler (Ulm & Neu-Ulm), swu2go E-Sharing, Luftraum (`adsb.lol`) und Datenhub-Ulm-Sensoren.
+- **2D-First mit optionalem 3D & Luftbild:** Blitzschneller 2D-Start (`OpenFreeMap`), umschaltbar auf native MapLibre-3D-Gebäude/Fahrzeuge, BW/BY DOP20-Luftbilder und Dark Mode.
+
+### 2. Daten-Studio & Tank-Vorhersage (`/zahlen`)
+- **Tank-Timing & Vorhersage:** Vergleicht aktuelle Ulmer/Neu-Ulmer Live-Preise gegen das 24-Stunden-Preisprofil, berechnet die beste Uhrzeit und das Sparpotenzial pro 50-L-Tankfüllung, listet die aktuell günstigsten offenen Stationen und vergleicht Tankstellen-Marken. *(Nutzt in der Anlaufphase transparent den MTS-K-Tagesverlauf als Richtwert und schaltet automatisch ab ≥ 2 Tagen / 12 Stunden auf echte Ulmer Messwerte und ab ≥ 7 Tagen auf das Wochentag×Stunde-Modell um.)*
+- **Langzeit-Analytics:** Interaktive Zeitreihen für Parkhaus-Auslastung (inkl. Trend & 14-Tage-Prognose), SWU-Pünktlichkeit (Ulm vs. Neu-Ulm), Temperatur, Feinstaub und Strompreis.
+
+---
+
+## Architektur (2 Schichten, 0 €/Monat)
+
+```text
+collector/ (Python 3.12 · uv · Pydantic v2 · PyArrow Zstd Parquet)
+  └─ GitHub Actions Cron (alle 30 Min) -> data/YYYY-MM/*.parquet + kompakte JSONs (data/analytics.json < 60 KB)
+
+web/ (Next.js 16 App Router · TypeScript strict · Tailwind v4 · MapLibre GL JS · Zod · Vitest)
+  └─ Vercel Free Tier -> Lazy Split-APIs (/api/live/vehicles, /api/live/pulse, /api/live/layer/[id], /api/live/trip)
+```
+
+---
+
+## Lokal starten
+
+### Collector (`collector/`)
+```bash
 cd collector
 uv sync
 uv run ruff check .
@@ -21,38 +45,36 @@ uv run pytest
 uv run ulm-mining harvest --data-dir ../data
 ```
 
-### 2. Web-App (*3D Twin*)
-```powershell
+### Web-App (`web/`)
+```bash
 cd web
-npm install
-npm run check
+npm ci
+npm run check   # tsc --noEmit && vitest run && next build
 npm run dev
 ```
-Öffne `http://localhost:3000`. Optional in `web/.env.local` setzen (siehe `.env.example`):
-- `ORS_API_KEY` — kostenloser HeiGIT OpenRouteService Key (2.000 Routen/Tag; ohne Key greift der OSRM-Fallback)
-- `NEXT_PUBLIC_MAPILLARY_TOKEN` — kostenloses Mapillary Developer Client Token für Straßenansicht (Street View) + Coverage-Layer
-- `ULMMINING_DATA_BASE_URL` — z. B. `https://raw.githubusercontent.com/dennisl-de/ulm-digital-twin/main/data` für Vercel-Deployments
+Öffne `http://localhost:3000` (Karte) bzw. `http://localhost:3000/zahlen` (Analytics & Tank-Timing).
 
-### SWU-Netz 2027 und P+R
+### Optionale Umgebungsvariablen (siehe `.env.example`)
+Keine Secrets im Git-Repository! Alle Schlüssel sind optional und kostenfrei:
+- `TANKERKOENIG_API_KEY` — kostenloser [Tankerkönig CC BY 4.0 Key](https://creativecommons.tankerkoenig.de/) für Live-Spritpreise & Tank-Vorhersage (als GitHub Actions Secret aktiv; optional auch in Vercel Env Vars für 90-s-Live-Updates).
+- `DB_CLIENT_ID` / `DB_API_KEY` — optional für DB Timetables (Ulm Hbf & Neu-Ulm).
+- `MOBILITHEK_BAUSTELLEN_URL` / `MOBILITHEK_API_KEY` — optional für BayernInfo DATEX-II Baustellen.
+- `NEXT_PUBLIC_GOATCOUNTER_CODE` — optional für cookiefreie Web-Analytics (GoatCounter, 0 €).
 
-In `collector/` lädt `uv run ulm-mining swu-network --data-dir ../data` das
-[offizielle SWU-GTFS-ZIP](https://gtfs.swu.de/daten/SWU.zip). `SWU_GTFS_URL`
-überschreibt den Feed bei Bedarf. Der Import veröffentlicht erst Daten, wenn das ZIP
-Fahrten ab 2027 enthält. Die Ausgabe `data/swu_2027.json` kann die Web-App lokal oder
-aus `ULMMINING_DATA_BASE_URL` lesen.
+---
 
-Die SWU-Haltestellen für Science Park II (1249), Kuhberg Schulzentrum (1390)
-und Donauhalle (1054) sind hinterlegt. Für bestätigte P+R-Anlagen nimmt die App
-Kapazität, Parkplatzkoordinaten und Quellenlink über `SWU_PARK_AND_RIDE_2027_JSON`
-entgegen (siehe `web/.env.example`). Eine abweichende Haltestellen-ID lässt sich
-pro Anlage angeben.
+## Sicherheit & Datenschutz
+- **Keine Nutzerkonten, keine Cookies, keine PII:** Die App speichert keinerlei personenbezogene Daten; GPS-Standort bleibt rein lokal im Browser.
+- **Gehärtete Web-Konfiguration:** Strikte HTTP-Security-Header (`HSTS`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`), Zod-Validierung an allen API-Grenzen, begrenzter Server-Cache gegen Memory-DoS und bereinigte Fehlerbehandlung ohne URL-Key-Leaks.
+- **Secrets-Schutz:** GitHub Secret Scanning & Push Protection aktiv; `.env*` vollständig per `.gitignore` ausgeschlossen.
+
+---
 
 ## Datenquellen & Lizenzen (0 €)
-- **Parken in Ulm:** `parken-in-ulm.de` (`dl-de/by-2-0`) · **MobiData BW:** ParkAPI v3 & BEMaS Baustellen (DATEX II)
-- **SWU Ulm/Neu-Ulm:** `api.swu.de` (`CC-0`)
-- **Datenhub Ulm:** `datenhub.ulm.de` (`CC-0` / `other-at`)
-- **Hochwasser:** Länderübergreifendes Hochwasserportal (`api.hochwasserzentralen.de`, CC)
-- **Wetter & Luft:** DWD via Bright Sky, Open-Meteo, Sensor.Community (ODbL)
-- **Autobahn A7/A8:** Autobahn GmbH (`verkehr.autobahn.de`, Open Data Bund)
-- **Routing:** HeiGIT OpenRouteService / OSRM · Geocoding via OSM Nominatim
-- **3D-Karten, Luftbild & Gelände:** © OpenStreetMap · OpenFreeMap · Esri World Imagery · AWS Terrain Tiles
+- **ÖPNV & Bahn:** [Transitous](https://transitous.org/) (DELFI / MobiData BW, CC BY-SA 4.0) · [SWU](https://api.swu.de/) (`CC-0`)
+- **Parken, E-Laden, Rad & Baustellen:** `parken-in-ulm.de` · [MobiData BW](https://mobidata-bw.de/) (`dl-de/by-2-0`, ParkAPI v3, OCPDB, GBFS, Eco-Counter, BEMaS)
+- **Spritpreise:** [Tankerkönig / MTS-K](https://creativecommons.tankerkoenig.de/) (`CC BY 4.0`)
+- **Hochwasser & IoT:** Länderübergreifendes Hochwasserportal (`LHP`), HND Bayern, [Datenhub Ulm](https://datenhub.ulm.de/) (`CC-0`)
+- **Wetter, Luft, Strahlung & Energie:** DWD via [Bright Sky](https://brightsky.dev/) (`CC BY 4.0`), [RainViewer](https://www.rainviewer.com/), [Open-Meteo](https://open-meteo.com/), [Sensor.Community](https://sensor.community/) (`ODbL 1.0`), OpenSenseMap, BfS ODL (`dl-de/by-2-0`), Fraunhofer ISE [Energy-Charts](https://energy-charts.info/) (`CC BY 4.0`)
+- **Autobahn, Warnungen & Luftraum:** Autobahn GmbH (`verkehr.autobahn.de`), BBK NINA (`warnung.bund.de`), `adsb.lol` (`ODbL`)
+- **Karten & Luftbilder:** © OpenStreetMap-Mitwirkende · [OpenFreeMap](https://openfreemap.org/) · DOP20 © LGL-BW (`dl-de/by-2-0`) & Bayerische Vermessungsverwaltung (`CC BY 4.0`)

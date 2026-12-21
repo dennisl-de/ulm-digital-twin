@@ -1,4 +1,4 @@
-"""Precompute compact analytics.json (<80 KB) from all UlmMining Parquet tables for /zahlen & KPIs."""
+"""Precompute compact analytics.json (<90 KB) from all UlmMining Parquet tables for /zahlen & KPIs."""
 
 from __future__ import annotations
 
@@ -14,12 +14,285 @@ from ulm_mining.storage import _iso, _read_all_parquet
 
 BERLIN = ZoneInfo("Europe/Berlin")
 MIN_FORECAST_DAYS = 14
+WEEKDAY_LABELS = ("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
+
+# Published German MTS-K / Bundeskartellamt intraday fuel offset pattern (EUR/L above 20:00 low).
+# Used ONLY as transparently labeled baseline until >= 2 days & 12 hours of Ulm Parquet data exist.
+MTSK_HOURLY_OFFSET: tuple[float, ...] = (
+    0.024, 0.024, 0.024, 0.024, 0.028, 0.044,
+    0.064, 0.068, 0.052, 0.036, 0.030, 0.024,
+    0.017, 0.021, 0.025, 0.016, 0.019, 0.012,
+    0.006, 0.003, 0.000, 0.002, 0.008, 0.016,
+)
 
 
 def _bucket_mean(values: list[float], digits: int = 1) -> float | None:
-    if not values:
+    return round(statistics.fmean(values), digits) if values else None
+
+
+def _build_fuel_advice(
+    fuel_key: str,
+    current_median: float | None,
+    current_cheapest: float | None,
+    by_hour: dict[int, list[float]],
+    by_weekday_hour: dict[tuple[int, int], list[float]],
+    local_now: datetime,
+    collected_hours: int,
+    collected_days: int,
+) -> dict[str, Any] | None:
+    if current_median is None:
         return None
-    return round(statistics.fmean(values), digits)
+
+    cur_h = local_now.hour
+    cur_wd = local_now.weekday()
+
+    if collected_days >= 7 and collected_hours >= 18:
+        model_mode = "ulm_weekly"
+    elif collected_days >= 2 and collected_hours >= 12:
+        model_mode = "ulm_hourly"
+    else:
+        model_mode = "mtsk_baseline"
+
+    measured_means = {
+        h: round(statistics.fmean(vals), 3)
+        for h, vals in by_hour.items()
+        if vals
+    }
+    anchor_base = (
+        statistics.fmean(measured_means[h] - MTSK_HOURLY_OFFSET[h] for h in measured_means)
+        if measured_means and model_mode != "mtsk_baseline"
+        else current_median - MTSK_HOURLY_OFFSET[cur_h]
+    )
+
+    curve_24h: list[dict[str, Any]] = []
+    for h in range(24):
+        measured_wd = by_weekday_hour.get((cur_wd, h), [])
+        measured_hr = by_hour.get(h, [])
+        if model_mode == "ulm_weekly" and len(measured_wd) >= 2:
+            price = round(statistics.fmean(measured_wd), 3)
+            is_measured = True
+        elif model_mode in ("ulm_weekly", "ulm_hourly") and measured_hr:
+            price = measured_means[h]
+            is_measured = True
+        else:
+            price = round(max(0.5, anchor_base + MTSK_HOURLY_OFFSET[h]), 3)
+            is_measured = bool(measured_hr)
+        curve_24h.append({"hour": h, "price": price, "isMeasured": is_measured})
+
+    candidate_slots = [s for s in curve_24h if s["isMeasured"]] if model_mode != "mtsk_baseline" else curve_24h
+    best_slot = min(candidate_slots, key=lambda s: s["price"])
+    worst_slot = max(candidate_slots, key=lambda s: s["price"])
+    expected_best = float(best_slot["price"])
+    savings_ct = max(0, round((current_median - expected_best) * 100))
+    savings_50l = round(savings_ct * 0.50, 2)
+
+    fuel_label = {"e10": "E10", "e5": "Super E5", "diesel": "Diesel"}[fuel_key]
+    if savings_ct <= 1:
+        action = "now"
+        headline = f"Jetzt günstig tanken ({fuel_label} nahe Tagestief)"
+    elif savings_ct <= 3:
+        action = "soon"
+        headline = f"Okay — gegen {best_slot['hour']:02d}:00 Uhr ca. {savings_ct} ct/L günstiger"
+    else:
+        action = "wait"
+        headline = f"Lieber warten — ab ~{best_slot['hour']:02d}:00 Uhr ca. {savings_ct} ct/L günstiger"
+
+    return {
+        "action": action,
+        "headline": headline,
+        "bestHour": int(best_slot["hour"]),
+        "worstHour": int(worst_slot["hour"]),
+        "currentMedian": current_median,
+        "currentCheapest": current_cheapest,
+        "expectedBestPrice": expected_best,
+        "potentialSavingsCt": savings_ct,
+        "savingsPer50L": savings_50l,
+        "modelMode": model_mode,
+        "collectedHours": collected_hours,
+        "collectedDays": collected_days,
+        "curve24h": curve_24h,
+    }
+
+
+def _build_fuel_analytics(
+    data_dir: Path, fuel_rows: list[dict[str, Any]], local_now: datetime
+) -> dict[str, Any]:
+    fuel_snap: dict[str, Any] = {}
+    fuel_json_path = data_dir / "fuel.json"
+    if fuel_json_path.exists():
+        try:
+            fuel_snap = json.loads(fuel_json_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            fuel_snap = {}
+
+    by_ts: dict[str, dict[str, list[float]]] = defaultdict(lambda: {"e10": [], "e5": [], "diesel": []})
+    by_hour: dict[str, dict[int, list[float]]] = {
+        "e10": defaultdict(list),
+        "e5": defaultdict(list),
+        "diesel": defaultdict(list),
+    }
+    by_wd: dict[str, dict[int, list[float]]] = {
+        "e10": defaultdict(list),
+        "e5": defaultdict(list),
+        "diesel": defaultdict(list),
+    }
+    by_wd_hr: dict[str, dict[tuple[int, int], list[float]]] = {
+        "e10": defaultdict(list),
+        "e5": defaultdict(list),
+        "diesel": defaultdict(list),
+    }
+    distinct_hours: set[int] = set()
+    distinct_days: set[Any] = set()
+
+    for r in fuel_rows:
+        if not r["is_open"]:
+            continue
+        ts_local = r["snapshot_ts_utc"].astimezone(BERLIN)
+        ts_iso = _iso(r["snapshot_ts_utc"])
+        hr = ts_local.hour
+        wd = ts_local.weekday()
+        distinct_hours.add(hr)
+        distinct_days.add(ts_local.date())
+        for fk in ("e10", "e5", "diesel"):
+            val = r.get(fk)
+            if val is not None:
+                fval = float(val)
+                by_ts[ts_iso][fk].append(fval)
+                by_hour[fk][hr].append(fval)
+                by_wd[fk][wd].append(fval)
+                by_wd_hr[fk][(wd, hr)].append(fval)
+
+    fuel_series = [
+        {
+            "ts": ts,
+            "e10": round(statistics.median(v["e10"]), 3) if v["e10"] else None,
+            "e5": round(statistics.median(v["e5"]), 3) if v["e5"] else None,
+            "diesel": round(statistics.median(v["diesel"]), 3) if v["diesel"] else None,
+            "minE10": round(min(v["e10"]), 3) if v["e10"] else None,
+            "minDiesel": round(min(v["diesel"]), 3) if v["diesel"] else None,
+        }
+        for ts, v in sorted(by_ts.items())[-168:]
+    ]
+
+    hourly_curve = [
+        {
+            "hour": h,
+            "e10": _bucket_mean(by_hour["e10"][h], 3),
+            "e5": _bucket_mean(by_hour["e5"][h], 3),
+            "diesel": _bucket_mean(by_hour["diesel"][h], 3),
+            "samples": max(len(by_hour["e10"][h]), len(by_hour["diesel"][h])),
+        }
+        for h in range(24)
+        if by_hour["e10"][h] or by_hour["diesel"][h] or by_hour["e5"][h]
+    ]
+
+    weekday_curve = [
+        {
+            "weekday": wd,
+            "label": WEEKDAY_LABELS[wd],
+            "e10": _bucket_mean(by_wd["e10"][wd], 3),
+            "e5": _bucket_mean(by_wd["e5"][wd], 3),
+            "diesel": _bucket_mean(by_wd["diesel"][wd], 3),
+            "samples": max(len(by_wd["e10"][wd]), len(by_wd["diesel"][wd])),
+        }
+        for wd in range(7)
+        if by_wd["e10"][wd] or by_wd["diesel"][wd]
+    ]
+
+    # Live station leaderboard + brand averages from latest fuel.json snapshot
+    snap_stations = [s for s in (fuel_snap.get("stations") or []) if s.get("is_open")]
+    if not snap_stations:
+        snap_stations = list(fuel_snap.get("stations") or [])
+
+    cheapest_open = [
+        {
+            "id": s.get("id", ""),
+            "name": s.get("name", "Tankstelle"),
+            "brand": s.get("brand") or s.get("name", "Freie"),
+            "street": s.get("street", ""),
+            "place": s.get("place", ""),
+            "isOpen": bool(s.get("is_open")),
+            "e10": s.get("e10"),
+            "e5": s.get("e5"),
+            "diesel": s.get("diesel"),
+        }
+        for s in sorted(
+            snap_stations,
+            key=lambda x: (x.get("e10") or 9.9, x.get("diesel") or 9.9),
+        )[:6]
+    ]
+
+    brand_acc: dict[str, dict[str, list[float]]] = defaultdict(lambda: {"e10": [], "e5": [], "diesel": []})
+    for s in snap_stations:
+        brand = (s.get("brand") or "").strip().upper() or "FREIE"
+        for fk in ("e10", "e5", "diesel"):
+            if isinstance(s.get(fk), (int, float)):
+                brand_acc[brand][fk].append(float(s[fk]))
+    by_brand = sorted(
+        [
+            {
+                "brand": b,
+                "count": max(len(v["e10"]), len(v["diesel"]), len(v["e5"])),
+                "avgE10": _bucket_mean(v["e10"], 3),
+                "avgE5": _bucket_mean(v["e5"], 3),
+                "avgDiesel": _bucket_mean(v["diesel"], 3),
+            }
+            for b, v in brand_acc.items()
+            if v["e10"] or v["diesel"]
+        ],
+        key=lambda x: (x["avgE10"] or 9.9, x["avgDiesel"] or 9.9),
+    )[:10]
+
+    latest_series = fuel_series[-1] if fuel_series else None
+    median_e10 = fuel_snap.get("median_e10") if fuel_snap.get("status") == "live" else (latest_series["e10"] if latest_series else None)
+    median_e5 = fuel_snap.get("median_e5") if fuel_snap.get("status") == "live" else (latest_series["e5"] if latest_series else None)
+    median_diesel = fuel_snap.get("median_diesel") if fuel_snap.get("status") == "live" else (latest_series["diesel"] if latest_series else None)
+    cheapest_e10 = fuel_snap.get("cheapest_e10") if fuel_snap.get("status") == "live" else (latest_series["minE10"] if latest_series else None)
+    cheapest_e5 = fuel_snap.get("cheapest_e5") if fuel_snap.get("status") == "live" else None
+    cheapest_diesel = fuel_snap.get("cheapest_diesel") if fuel_snap.get("status") == "live" else (latest_series["minDiesel"] if latest_series else None)
+
+    latest_summary = (
+        {
+            "updatedAtIso": fuel_snap.get("updated_at_iso"),
+            "stationCount": int(fuel_snap.get("station_count") or 0),
+            "openCount": int(fuel_snap.get("open_count") or len(snap_stations)),
+            "medianE10": median_e10,
+            "medianE5": median_e5,
+            "medianDiesel": median_diesel,
+            "cheapestE10": cheapest_e10,
+            "cheapestE5": cheapest_e5,
+            "cheapestDiesel": cheapest_diesel,
+            "spreadE10Ct": fuel_snap.get("spread_e10_ct"),
+            "spreadDieselCt": fuel_snap.get("spread_diesel_ct"),
+        }
+        if (median_e10 is not None or median_diesel is not None)
+        else None
+    )
+
+    advice = {
+        "e10": _build_fuel_advice(
+            "e10", median_e10, cheapest_e10, by_hour["e10"], by_wd_hr["e10"],
+            local_now, len(distinct_hours), len(distinct_days),
+        ),
+        "e5": _build_fuel_advice(
+            "e5", median_e5, cheapest_e5, by_hour["e5"], by_wd_hr["e5"],
+            local_now, len(distinct_hours), len(distinct_days),
+        ),
+        "diesel": _build_fuel_advice(
+            "diesel", median_diesel, cheapest_diesel, by_hour["diesel"], by_wd_hr["diesel"],
+            local_now, len(distinct_hours), len(distinct_days),
+        ),
+    }
+
+    return {
+        "latest": latest_summary,
+        "series": fuel_series,
+        "hourlyCurve": hourly_curve,
+        "weekdayCurve": weekday_curve,
+        "cheapestOpen": cheapest_open,
+        "byBrand": by_brand,
+        "advice": advice,
+    }
 
 
 def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict[str, Any]:
@@ -41,13 +314,9 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
 
     # 1. Per-garage analytics: recent sparkline, honest 60m trend, and weekday*hour forecast
     by_garage: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    parking_timeline_acc: dict[str, dict[str, int]] = defaultdict(lambda: {"vacant": 0, "total": 0})
     for row in parking_rows:
         by_garage[row["garage_id"]].append(row)
-
-    garages_out: dict[str, Any] = {}
-    parking_timeline_acc: dict[str, dict[str, int]] = defaultdict(lambda: {"vacant": 0, "total": 0})
-
-    for row in parking_rows:
         ts_iso = _iso(row["snapshot_ts_utc"])
         parking_timeline_acc[ts_iso]["vacant"] += int(row["vacant"] or 0)
         parking_timeline_acc[ts_iso]["total"] += int(row["total"] or 0)
@@ -56,13 +325,12 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
     next_hour = (local_now.hour + 1) % 24
     next_weekday = local_now.weekday() if local_now.hour < 23 else (local_now.weekday() + 1) % 7
 
+    garages_out: dict[str, Any] = {}
     for gid, rows in by_garage.items():
         rows.sort(key=lambda r: r["snapshot_ts_utc"])
         distinct_days = {r["snapshot_ts_utc"].astimezone(BERLIN).date() for r in rows}
-        recent = rows[-24:]
-        sparkline = [int(r["occupancy_pct"]) for r in recent if r["occupancy_pct"] is not None]
+        sparkline = [int(r["occupancy_pct"]) for r in rows[-24:] if r["occupancy_pct"] is not None]
 
-        # Honest short-term velocity (spaces/hour) from latest pair <= 3h apart
         delta_per_hour: int | None = None
         if len(rows) >= 2:
             latest = rows[-1]
@@ -72,7 +340,6 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
                     delta_per_hour = round((latest["vacant"] - prev["vacant"]) / dt_h)
                     break
 
-        # Weekday x hour forecast activates automatically once >= 14 days are recorded
         forecast_pct: int | None = None
         if len(distinct_days) >= MIN_FORECAST_DAYS:
             slot_vals = [
@@ -104,9 +371,7 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
             "ts": ts,
             "vacant": agg["vacant"],
             "total": agg["total"],
-            "occupancyPct": round(100 * (agg["total"] - agg["vacant"]) / agg["total"])
-            if agg["total"] > 0
-            else 0,
+            "occupancyPct": round(100 * (agg["total"] - agg["vacant"]) / agg["total"]) if agg["total"] > 0 else 0,
         }
         for ts, agg in sorted(parking_timeline_acc.items())[-168:]
     ]
@@ -202,40 +467,8 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
             }
         )
 
-    # 4. Fuel price timeline & hour-of-day curve
-    fuel_by_ts: dict[str, dict[str, list[float]]] = defaultdict(lambda: {"e10": [], "diesel": []})
-    fuel_by_hour: dict[int, dict[str, list[float]]] = defaultdict(lambda: {"e10": [], "diesel": []})
-    for r in fuel_rows:
-        if not r["is_open"]:
-            continue
-        ts_iso = _iso(r["snapshot_ts_utc"])
-        hr = r["snapshot_ts_utc"].astimezone(BERLIN).hour
-        if r["e10"] is not None:
-            fuel_by_ts[ts_iso]["e10"].append(float(r["e10"]))
-            fuel_by_hour[hr]["e10"].append(float(r["e10"]))
-        if r["diesel"] is not None:
-            fuel_by_ts[ts_iso]["diesel"].append(float(r["diesel"]))
-            fuel_by_hour[hr]["diesel"].append(float(r["diesel"]))
-
-    fuel_series = [
-        {
-            "ts": ts,
-            "e10": round(statistics.median(v["e10"]), 3) if v["e10"] else None,
-            "diesel": round(statistics.median(v["diesel"]), 3) if v["diesel"] else None,
-        }
-        for ts, v in sorted(fuel_by_ts.items())[-168:]
-    ]
-    fuel_hourly = [
-        {
-            "hour": h,
-            "e10": round(statistics.fmean(fuel_by_hour[h]["e10"]), 3) if fuel_by_hour[h]["e10"] else None,
-            "diesel": round(statistics.fmean(fuel_by_hour[h]["diesel"]), 3)
-            if fuel_by_hour[h]["diesel"]
-            else None,
-        }
-        for h in range(24)
-        if fuel_by_hour[h]["e10"] or fuel_by_hour[h]["diesel"]
-    ]
+    # 4. Fuel price tracking, brand comparison & timing forecast
+    fuel_analytics = _build_fuel_analytics(data_dir, fuel_rows, local_now)
 
     # 5. Rail summary
     rail_series = [
@@ -267,10 +500,7 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
             },
             "files": parquet_files,
         },
-        "parking": {
-            "garages": garages_out,
-            "series": parking_series,
-        },
+        "parking": {"garages": garages_out, "series": parking_series},
         "transit": {
             "ulm": {
                 "avgPunctualPct": _bucket_mean(city_acc["ulm"]["punctual"], 1),
@@ -283,16 +513,9 @@ def build_analytics_payload(data_dir: Path, now: datetime | None = None) -> dict
             "hubs": hubs_ranking,
             "series": transit_series,
         },
-        "environment": {
-            "series": env_series,
-        },
-        "fuel": {
-            "series": fuel_series,
-            "hourlyCurve": fuel_hourly,
-        },
-        "rail": {
-            "series": rail_series,
-        },
+        "environment": {"series": env_series},
+        "fuel": fuel_analytics,
+        "rail": {"series": rail_series},
     }
 
 

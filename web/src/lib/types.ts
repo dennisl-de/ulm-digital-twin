@@ -13,6 +13,7 @@ export type LayerId =
   | 'iot';
 
 export type VehicleMode = 'tram' | 'bus' | 'regional_rail' | 'highspeed_rail' | 'coach';
+export type FuelKind = 'e10' | 'e5' | 'diesel';
 
 export interface VehicleSegment {
   id: string;
@@ -132,6 +133,22 @@ export interface FuelStationItem {
   e5: number | null;
   e10: number | null;
   diesel: number | null;
+}
+
+export interface FuelAdvice {
+  action: 'now' | 'soon' | 'wait';
+  headline: string;
+  bestHour: number;
+  worstHour: number;
+  currentMedian: number | null;
+  currentCheapest: number | null;
+  expectedBestPrice: number | null;
+  potentialSavingsCt: number;
+  savingsPer50L: number;
+  modelMode: 'ulm_weekly' | 'ulm_hourly' | 'mtsk_baseline';
+  collectedHours: number;
+  collectedDays: number;
+  curve24h: { hour: number; price: number; isMeasured: boolean }[];
 }
 
 export interface ChargingStationItem {
@@ -266,10 +283,11 @@ export interface LayerResponse {
     medianE5: number | null;
     medianE10: number | null;
     medianDiesel: number | null;
+    cheapestE5: number | null;
     cheapestE10: number | null;
     cheapestDiesel: number | null;
     stations: FuelStationItem[];
-    bestHourAdvice: { hour: number; avgE10: number } | null;
+    advice: Partial<Record<FuelKind, FuelAdvice | null>>;
   };
   charging?: ChargingStationItem[];
   bikes?: BikeItem[];
@@ -297,25 +315,11 @@ export interface LayerResponse {
 
 export interface CityPulseResponse {
   updatedAtIso: string;
-  stressScore: number; // 0..100
+  stressScore: number;
   stressLabel: 'Entspannt' | 'Lebhaft' | 'Voll' | 'Stau';
-  parking: {
-    vacant: number;
-    total: number;
-    occupancyPct: number;
-    liveGarages: number;
-  };
-  transit: {
-    punctualPct: number | null;
-    avgDelaySec: number | null;
-    activeVehicles: number;
-  };
-  traffic: {
-    state: 'frei' | 'zaeh' | 'stau';
-    busAvgDelaySec: number;
-    roadworksCount: number;
-    autobahnCount: number;
-  };
+  parking: { vacant: number; total: number; occupancyPct: number; liveGarages: number };
+  transit: { punctualPct: number | null; avgDelaySec: number | null; activeVehicles: number };
+  traffic: { state: 'frei' | 'zaeh' | 'stau'; busAvgDelaySec: number; roadworksCount: number; autobahnCount: number };
   weather: {
     tempC: number | null;
     windKmh: number | null;
@@ -324,10 +328,7 @@ export interface CityPulseResponse {
     aqiEu: number | null;
     rainProbNext2h: number | null;
   };
-  alerts: {
-    ninaCount: number;
-    maxFloodClass: number;
-  };
+  alerts: { ninaCount: number; maxFloodClass: number };
   feeds: FeedMeta[];
 }
 
@@ -371,12 +372,7 @@ export interface AnalyticsPayload {
       avgDelaySec: number | null;
       maxDelaySec: number;
     }[];
-    series: {
-      ts: string;
-      punctualPct: number | null;
-      avgDelaySec: number | null;
-      busDelaySec: number | null;
-    }[];
+    series: { ts: string; punctualPct: number | null; avgDelaySec: number | null; busDelaySec: number | null }[];
   };
   environment: {
     series: {
@@ -392,17 +388,28 @@ export interface AnalyticsPayload {
     }[];
   };
   fuel: {
-    series: { ts: string; e10: number | null; diesel: number | null }[];
-    hourlyCurve: { hour: number; e10: number | null; diesel: number | null }[];
+    latest?: {
+      updatedAtIso: string | null;
+      stationCount: number;
+      openCount: number;
+      medianE10: number | null;
+      medianE5: number | null;
+      medianDiesel: number | null;
+      cheapestE10: number | null;
+      cheapestE5: number | null;
+      cheapestDiesel: number | null;
+      spreadE10Ct: number | null;
+      spreadDieselCt: number | null;
+    } | null;
+    series: { ts: string; e10: number | null; e5?: number | null; diesel: number | null; minE10?: number | null; minDiesel?: number | null }[];
+    hourlyCurve: { hour: number; e10: number | null; e5?: number | null; diesel: number | null; samples?: number }[];
+    weekdayCurve?: { weekday: number; label: string; e10: number | null; e5?: number | null; diesel: number | null; samples: number }[];
+    cheapestOpen?: { id: string; name: string; brand: string; street: string; place: string; isOpen: boolean; e10: number | null; e5: number | null; diesel: number | null }[];
+    byBrand?: { brand: string; count: number; avgE10: number | null; avgE5: number | null; avgDiesel: number | null }[];
+    advice?: Partial<Record<FuelKind, FuelAdvice | null>>;
   };
   rail: {
-    series: {
-      ts: string;
-      station: string;
-      punctualPct: number | null;
-      avgDelayMin: number | null;
-      cancelled: number;
-    }[];
+    series: { ts: string; station: string; punctualPct: number | null; avgDelayMin: number | null; cancelled: number }[];
   };
 }
 
@@ -410,7 +417,14 @@ export type SelectedEntity =
   | { kind: 'vehicle'; data: InterpolatedVehicle }
   | { kind: 'traffic'; data: TrafficCorridorItem }
   | { kind: 'parking'; data: ParkingGarageItem }
-  | { kind: 'fuel'; data: FuelStationItem; medianE10: number | null; medianDiesel: number | null }
+  | {
+      kind: 'fuel';
+      data: FuelStationItem;
+      medianE10: number | null;
+      medianE5: number | null;
+      medianDiesel: number | null;
+      advice: Partial<Record<FuelKind, FuelAdvice | null>>;
+    }
   | { kind: 'charging'; data: ChargingStationItem }
   | { kind: 'bike'; data: BikeItem }
   | { kind: 'water'; data: WaterGaugeItem }

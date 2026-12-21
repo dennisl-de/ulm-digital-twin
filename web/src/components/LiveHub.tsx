@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { Box, Info, Layers, LocateFixed, Moon, Pause, Play, Sun } from 'lucide-react';
 import { WeatherIcon } from '@/components/BrandEmblem';
 import { EntityKpiCard } from '@/components/EntityKpiCard';
@@ -11,6 +12,7 @@ import { TopBar } from '@/components/TopBar';
 import type {
   CityPulseResponse,
   FeedMeta,
+  FuelKind,
   FullTripDetail,
   LayerId,
   LayerResponse,
@@ -19,13 +21,14 @@ import type {
 } from '@/lib/types';
 
 const EXPLORE_ALL_LAYERS: LayerId[] = ['transit', 'parking', 'charging', 'bikes', 'water', 'air', 'iot'];
+const FUEL_LABELS: Record<FuelKind, string> = { e10: 'E10', e5: 'E5', diesel: 'Diesel' };
 
 export function LiveHub() {
   const [dark, setDark] = useState(false);
   const [is3D, setIs3D] = useState(false);
   const [aerial, setAerial] = useState(false);
+  const [fuelKind, setFuelKind] = useState<FuelKind>('e10');
 
-  // Exclusive single-focus layer (starts on 'transit' for 0s wow); null = "Alle / Erkunden" mode
   const [activeLayer, setActiveLayer] = useState<LayerId | null>('transit');
   const [focusSeq, setFocusSeq] = useState(0);
   const [loadingLayers, setLoadingLayers] = useState<Set<LayerId>>(() => new Set(['transit']));
@@ -40,7 +43,6 @@ export function LiveHub() {
   const [pulseLoading, setPulseLoading] = useState(false);
   const [infoOpen, setInfoOpen] = useState(false);
 
-  // Weather radar playback state
   const [radarIdx, setRadarIdx] = useState(0);
   const [radarPlaying, setRadarPlaying] = useState(false);
 
@@ -48,17 +50,15 @@ export function LiveHub() {
   const [flyToUserSeq, setFlyToUserSeq] = useState(0);
   const fetchedOnceRef = useRef<Set<LayerId>>(new Set());
 
-  const visibleLayers = useMemo<Set<LayerId>>(() => {
-    if (activeLayer === null) return new Set(EXPLORE_ALL_LAYERS);
-    return new Set([activeLayer]);
-  }, [activeLayer]);
+  const visibleLayers = useMemo<Set<LayerId>>(
+    () => (activeLayer === null ? new Set(EXPLORE_ALL_LAYERS) : new Set([activeLayer])),
+    [activeLayer]
+  );
 
   const loadVehicles = useCallback(async () => {
     try {
       const res = await fetch('/api/live/vehicles');
-      if (!res.ok) return;
-      const json = (await res.json()) as LiveVehiclesResponse;
-      setVehiclesData(json);
+      if (res.ok) setVehiclesData((await res.json()) as LiveVehiclesResponse);
     } finally {
       setLoadingLayers((prev) => {
         if (!prev.has('transit')) return prev;
@@ -71,11 +71,13 @@ export function LiveHub() {
 
   useEffect(() => {
     void loadVehicles();
-    const timer = window.setInterval(() => void loadVehicles(), 60_000);
+    const timer = window.setInterval(() => {
+      if (!document.hidden) void loadVehicles();
+    }, 60_000);
     return () => window.clearInterval(timer);
   }, [loadVehicles]);
 
-  // Silent background prefetch of City-Pulse 500ms after mount -> opens in 0ms on click!
+  // Silent background prefetch of City-Pulse 500ms after mount
   useEffect(() => {
     const t = window.setTimeout(() => {
       fetch('/api/live/pulse')
@@ -106,10 +108,7 @@ export function LiveHub() {
 
   const loadLayer = useCallback(
     async (id: LayerId) => {
-      if (id === 'transit') {
-        await loadVehicles();
-        return;
-      }
+      if (id === 'transit') return loadVehicles();
       setLoadingLayers((prev) => new Set(prev).add(id));
       try {
         const res = await fetch(`/api/live/layer/${id}`);
@@ -128,7 +127,6 @@ export function LiveHub() {
     [loadVehicles]
   );
 
-  // Exclusive focus switch: clears stale popup & frames topic focal region cleanly!
   const handleSelectLayer = useCallback(
     (id: LayerId | null) => {
       setSelected(null);
@@ -138,30 +136,23 @@ export function LiveHub() {
       setActiveLayer(id);
       if (id !== null) {
         setFocusSeq((n) => n + 1);
-        if (!fetchedOnceRef.current.has(id)) {
-          void loadLayer(id);
-        }
+        if (!fetchedOnceRef.current.has(id)) void loadLayer(id);
       } else {
-        // Explore-All mode: silently ensure all nearby POI layers are loaded
         for (const lid of EXPLORE_ALL_LAYERS) {
-          if (lid !== 'transit' && !fetchedOnceRef.current.has(lid)) {
-            void loadLayer(lid);
-          }
+          if (lid !== 'transit' && !fetchedOnceRef.current.has(lid)) void loadLayer(lid);
         }
       }
     },
     [loadLayer]
   );
 
-  // Fetch COMPLETE line + every stop whenever a moving vehicle is clicked
   useEffect(() => {
     if (selected?.kind !== 'vehicle') {
       setSelectedTrip(null);
       return;
     }
     let cancelled = false;
-    const tripId = selected.data.tripId;
-    fetch(`/api/live/trip?tripId=${encodeURIComponent(tripId)}`)
+    fetch(`/api/live/trip?tripId=${encodeURIComponent(selected.data.tripId)}`)
       .then((r) => (r.ok ? (r.json() as Promise<FullTripDetail>) : null))
       .then((detail) => {
         if (!cancelled && detail) setSelectedTrip(detail);
@@ -172,14 +163,14 @@ export function LiveHub() {
     };
   }, [selected]);
 
-  // Periodic refresh for active live radar layers
   useEffect(() => {
     if (activeLayer !== 'airspace' && activeLayer !== 'traffic') return;
-    const t = window.setInterval(() => void loadLayer(activeLayer), 20_000);
+    const t = window.setInterval(() => {
+      if (!document.hidden) void loadLayer(activeLayer);
+    }, 20_000);
     return () => window.clearInterval(t);
   }, [activeLayer, loadLayer]);
 
-  // RainViewer frame playback loop when user hits Play in Weather card
   const radarFrames = layerData.weather?.weather?.radarFrames ?? [];
   useEffect(() => {
     if (radarFrames.length > 0) setRadarIdx(radarFrames.length - 1);
@@ -187,9 +178,7 @@ export function LiveHub() {
 
   useEffect(() => {
     if (!radarPlaying || radarFrames.length < 2) return;
-    const t = window.setInterval(() => {
-      setRadarIdx((i) => (i + 1) % radarFrames.length);
-    }, 900);
+    const t = window.setInterval(() => setRadarIdx((i) => (i + 1) % radarFrames.length), 900);
     return () => window.clearInterval(t);
   }, [radarPlaying, radarFrames.length]);
 
@@ -247,9 +236,8 @@ export function LiveHub() {
     return Array.from(map.values());
   }, [vehiclesData, liveVehicleCount, pulse, layerData]);
 
-  // Topic context ribbon (immediate visual clarity when selecting any layer!)
   const topicRibbon = useMemo(() => {
-    if (!activeLayer || activeLayer === 'transit' || activeLayer === 'weather') return null;
+    if (!activeLayer || activeLayer === 'transit' || activeLayer === 'weather' || activeLayer === 'fuel') return null;
     if (activeLayer === 'traffic' && layerData.traffic?.traffic) {
       const t = layerData.traffic.traffic;
       const jams = t.corridors.filter((c) => c.severity === 'jam').length;
@@ -264,37 +252,34 @@ export function LiveHub() {
       const counters = layerData.bikes.bikes.filter((b) => b.kind === 'counter');
       const swu = layerData.bikes.bikes.filter((b) => b.kind === 'swu2go');
       const total = counters.reduce((s, c) => s + (c.latestCount ?? 0), 0);
-      return `${total.toLocaleString('de-DE')} Räder/Tag (Ulm + Neu-Ulm) · ${swu.length} swu2go Stationen`;
+      return `${total.toLocaleString('de-DE')} Räder/Tag · ${swu.length} swu2go Stationen`;
     }
     if (activeLayer === 'water' && layerData.water?.water) {
       const donau = layerData.water.water.find((w) => w.levelCm !== null);
       const blau = layerData.water.water.find((w) => w.waterTempC !== null);
-      return `Donau ${donau?.levelCm ?? '—'} cm (Stufe ${donau?.floodClass ?? 0}) · Blau ${blau?.waterTempC ?? '—'}°C`;
+      return `Donau ${donau?.levelCm ?? '—'} cm (Stufe ${donau?.floodClass ?? 0}) · Blau ${blau?.waterTempC != null ? String(blau.waterTempC).replace('.', ',') : '—'} °C`;
     }
     if (activeLayer === 'air' && layerData.air?.air) {
       const a = layerData.air.air;
-      return `AQI ${a.aqiEu ?? '—'} · PM2.5 ${a.pm25Mean ?? '—'} µg/m³ · Gamma ${a.odlMeanUsv?.toFixed(2) ?? '—'} µSv/h`;
+      return `AQI ${a.aqiEu ?? '—'} · PM2.5 ${a.pm25Mean != null ? String(a.pm25Mean).replace('.', ',') : '—'} µg/m³ · Gamma ${a.odlMeanUsv?.toFixed(2).replace('.', ',') ?? '—'} µSv/h`;
     }
     if (activeLayer === 'roadworks' && layerData.roadworks?.roadworks) {
       const closures = layerData.roadworks.roadworks.filter((r) => r.severity === 'closure').length;
-      return `${layerData.roadworks.roadworks.length} aktive Baustellen & Warnungen · ${closures} Vollsperrungen`;
+      return `${layerData.roadworks.roadworks.length} Baustellen & Warnungen · ${closures} Vollsperrungen`;
     }
     if (activeLayer === 'iot' && layerData.iot?.iot) {
       const e = layerData.iot.iot.energy;
       return e.spotPriceCtKwh !== null
-        ? `Strom ${e.spotPriceCtKwh.toFixed(1)} ct/kWh · ${Math.round(e.renewableSharePct ?? 0)}% Öko · ${layerData.iot.iot.nodes.length} Sensoren`
+        ? `Strom ${e.spotPriceCtKwh.toFixed(1).replace('.', ',')} ct/kWh · ${Math.round(e.renewableSharePct ?? 0)}% Öko · ${layerData.iot.iot.nodes.length} Sensoren`
         : `${layerData.iot.iot.nodes.length} Live-Sensoren`;
-    }
-    if (activeLayer === 'fuel' && layerData.fuel) {
-      const f = layerData.fuel.fuel;
-      if (layerData.fuel.status === 'key_required') return 'Tanken bereit · TANKERKOENIG_API_KEY folgt';
-      return f?.cheapestE10
-        ? `Günstigstes E10: ${f.cheapestE10.toFixed(3).replace('.', ',')} € · Diesel: ${f.cheapestDiesel?.toFixed(3).replace('.', ',') ?? '—'} €${f.bestHourAdvice ? ` · Beste Zeit ~${f.bestHourAdvice.hour}h` : ''}`
-        : null;
     }
     return null;
   }, [activeLayer, layerData]);
 
+  const fuelData = activeLayer === 'fuel' ? layerData.fuel?.fuel : null;
+  const activeFuelCheapest =
+    fuelKind === 'diesel' ? fuelData?.cheapestDiesel : fuelKind === 'e5' ? fuelData?.cheapestE5 : fuelData?.cheapestE10;
+  const activeFuelAdvice = fuelData?.advice?.[fuelKind] ?? null;
   const weatherData = activeLayer === 'weather' ? layerData.weather?.weather : null;
 
   return (
@@ -303,6 +288,7 @@ export function LiveHub() {
         dark={dark}
         is3D={is3D}
         aerial={aerial}
+        fuelKind={fuelKind}
         activeLayer={activeLayer}
         visibleLayers={visibleLayers}
         vehiclesData={vehiclesData}
@@ -326,20 +312,53 @@ export function LiveHub() {
         onTogglePulse={togglePulse}
       />
 
-      {/* Crisp 1-line Topic KPI Ribbon */}
-      {topicRibbon ? (
+      {topicRibbon && !pulseOpen ? (
         <div className="pointer-events-none fixed left-3 top-28 z-20 sm:top-16">
-          <div className="glass-panel tabular rounded-full px-3.5 py-1.5 text-xs font-bold">
-            {topicRibbon}
-          </div>
+          <div className="glass-panel tabular rounded-full px-3.5 py-1.5 text-xs font-bold">{topicRibbon}</div>
         </div>
       ) : null}
 
-      {/* Full Weather App & Animated Rain Radar Dock (when Wetter is active) */}
+      {/* Interactive Fuel Bar: E10 / E5 / Diesel Toggle + Live Best Price + Timing Advice */}
+      {activeLayer === 'fuel' && fuelData && !pulseOpen ? (
+        <div className="pointer-events-auto fixed left-3 right-14 top-28 z-20 flex flex-wrap items-center gap-2 sm:right-auto sm:top-16">
+          <div className="glass-panel flex items-center gap-0.5 rounded-full p-1">
+            {(['e10', 'e5', 'diesel'] as const).map((fk) => (
+              <button
+                key={fk}
+                type="button"
+                onClick={() => setFuelKind(fk)}
+                className={`cursor-pointer rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                  fuelKind === fk ? 'bg-orange-600 text-white shadow-xs' : 'opacity-70 hover:opacity-100'
+                }`}
+              >
+                {FUEL_LABELS[fk]}
+              </button>
+            ))}
+          </div>
+          {activeFuelCheapest != null ? (
+            <Link
+              href="/zahlen?tab=fuel"
+              className="glass-panel tabular flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition hover:opacity-90"
+            >
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              <span>
+                ab {activeFuelCheapest.toFixed(3).replace('.', ',')} €
+                {activeFuelAdvice
+                  ? activeFuelAdvice.action === 'now'
+                    ? ' · Jetzt günstig'
+                    : ` · Bestzeit ~${String(activeFuelAdvice.bestHour).padStart(2, '0')}h (-${activeFuelAdvice.potentialSavingsCt} ct)`
+                  : ''}
+              </span>
+            </Link>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Weather App & Animated Rain Radar Dock */}
       {weatherData && !selected ? (
         <section
           aria-label="Wetter & Regenradar"
-          className="glass-panel pointer-events-auto fixed bottom-3 left-3 right-14 z-30 max-w-xl rounded-2xl p-3.5 sm:right-auto sm:w-[460px]"
+          className="glass-panel pointer-events-auto fixed bottom-9 left-3 right-14 z-30 max-w-xl rounded-2xl p-3.5 sm:bottom-4 sm:right-auto sm:w-[460px]"
         >
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3">
@@ -347,18 +366,17 @@ export function LiveHub() {
               <div>
                 <div className="tabular flex items-baseline gap-2">
                   <span className="text-2xl font-black leading-none">
-                    {weatherData.tempC !== null ? `${weatherData.tempC}°` : '—'}
+                    {weatherData.tempC !== null ? `${String(weatherData.tempC).replace('.', ',')}°` : '—'}
                   </span>
-                  <span className="text-xs font-semibold opacity-65">
+                  <span className="text-xs font-semibold opacity-70">
                     {weatherData.windKmh ?? '—'} km/h · AQI {weatherData.aqiEu ?? '—'}
                   </span>
                 </div>
-                <div className="mt-0.5 text-[11px] font-medium opacity-60">
+                <div className="mt-0.5 text-[11px] font-medium opacity-65">
                   Regen (2h): {weatherData.rainProbNext2h ?? 0}% · UV {weatherData.uvIndex ?? 0}
                 </div>
               </div>
             </div>
-
             {radarFrames.length >= 2 ? (
               <button
                 type="button"
@@ -382,16 +400,11 @@ export function LiveHub() {
           {weatherData.hourly.length > 0 ? (
             <div className="no-scrollbar mt-3 flex gap-1.5 overflow-x-auto pb-0.5">
               {weatherData.hourly.map((h) => (
-                <div
-                  key={h.timeIso}
-                  className="flex min-w-[46px] flex-col items-center rounded-xl bg-black/[0.035] px-1.5 py-1.5 dark:bg-white/[0.05]"
-                >
-                  <span className="tabular text-[10px] font-semibold opacity-55">{h.hourLabel}</span>
+                <div key={h.timeIso} className="flex min-w-[46px] flex-col items-center rounded-xl bg-black/[0.035] px-1.5 py-1.5 dark:bg-white/[0.06]">
+                  <span className="tabular text-[10px] font-semibold opacity-60">{h.hourLabel}</span>
                   <WeatherIcon icon={h.icon} className="my-1 h-4 w-4" />
                   <span className="tabular text-xs font-bold">{Math.round(h.tempC)}°</span>
-                  <span className="tabular text-[10px] font-semibold text-blue-600 dark:text-sky-400">
-                    {h.rainProbPct}%
-                  </span>
+                  <span className="tabular text-[10px] font-semibold text-blue-600 dark:text-sky-400">{h.rainProbPct}%</span>
                 </div>
               ))}
             </div>
@@ -400,18 +413,13 @@ export function LiveHub() {
       ) : null}
 
       {pulseOpen ? (
-        <PulseOverlay
-          pulse={pulse}
-          liveVehicleCount={liveVehicleCount}
-          loading={pulseLoading}
-          onClose={() => setPulseOpen(false)}
-          onJumpLayer={(id) => handleSelectLayer(id)}
-        />
+        <PulseOverlay pulse={pulse} liveVehicleCount={liveVehicleCount} loading={pulseLoading} onClose={() => setPulseOpen(false)} onJumpLayer={handleSelectLayer} />
       ) : null}
 
       {selected ? (
         <EntityKpiCard
           entity={selected}
+          fuelKind={fuelKind}
           tripDetail={selected.kind === 'vehicle' ? selectedTrip : null}
           onClose={() => {
             setSelected(null);
@@ -420,7 +428,6 @@ export function LiveHub() {
         />
       ) : null}
 
-      {/* Ultra-Compact Bottom-Right Map Controls */}
       <div className="pointer-events-auto fixed bottom-10 right-3 z-30 flex flex-col gap-1.5">
         <CtrlBtn label="Mein Standort" active={Boolean(userPos)} onClick={() => requestLocation(true)}>
           <LocateFixed className="h-4 w-4" />
@@ -439,28 +446,12 @@ export function LiveHub() {
         </CtrlBtn>
       </div>
 
-      {infoOpen ? (
-        <InfoModal
-          feeds={allFeeds}
-          realTimeRatio={vehiclesData?.realTimeRatio ?? 0}
-          onClose={() => setInfoOpen(false)}
-        />
-      ) : null}
+      {infoOpen ? <InfoModal feeds={allFeeds} realTimeRatio={vehiclesData?.realTimeRatio ?? 0} onClose={() => setInfoOpen(false)} /> : null}
     </main>
   );
 }
 
-function CtrlBtn({
-  label,
-  active,
-  onClick,
-  children,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
+function CtrlBtn({ label, active, onClick, children }: { label: string; active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button
       type="button"
@@ -469,7 +460,7 @@ function CtrlBtn({
       aria-pressed={active}
       onClick={onClick}
       className={`glass-panel flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition ${
-        active ? 'ring-2 ring-teal-600/80 text-teal-600' : 'hover:opacity-90'
+        active ? 'ring-2 ring-teal-500 text-teal-600 dark:text-teal-400' : 'hover:opacity-90'
       }`}
     >
       {children}

@@ -1,8 +1,8 @@
 {
-  "generatedAtIso": "2026-12-21T18:02:00Z",
+  "generatedAtIso": "2026-12-21T22:03:01.214702Z",
   "archive": {
     "totalSnapshots": 43,
-    "totalParquetBytes": 46399,
+    "totalParquetBytes": 50274,
     "firstSnapshotIso": "2026-12-07T09:02:00Z",
     "lastSnapshotIso": "2026-12-21T18:02:00Z",
     "rowCounts": {
@@ -10,7 +10,7 @@
       "transit": 387,
       "environment": 43,
       "civic": 30,
-      "fuel": 0,
+      "fuel": 29,
       "rail": 0
     },
     "files": [
@@ -29,6 +29,10 @@
       {
         "path": "2026-12/environment.parquet",
         "bytes": 7861
+      },
+      {
+        "path": "2026-12/fuel.parquet",
+        "bytes": 3875
       },
       {
         "path": "2026-12/parking.parquet",
@@ -1594,8 +1598,570 @@
     ]
   },
   "fuel": {
-    "series": [],
-    "hourlyCurve": []
+    "latest": {
+      "updatedAtIso": "2026-12-21T22:03:01.214702Z",
+      "stationCount": 29,
+      "openCount": 15,
+      "medianE10": 1.779,
+      "medianE5": 1.839,
+      "medianDiesel": 2.029,
+      "cheapestE10": 1.769,
+      "cheapestE5": 1.829,
+      "cheapestDiesel": 1.999,
+      "spreadE10Ct": 3,
+      "spreadDieselCt": 9
+    },
+    "series": [
+      {
+        "ts": "2026-12-21T22:03:00Z",
+        "e10": 1.779,
+        "e5": 1.839,
+        "diesel": 2.029,
+        "minE10": 1.769,
+        "minDiesel": 1.999
+      }
+    ],
+    "hourlyCurve": [
+      {
+        "hour": 23,
+        "e10": 1.781,
+        "e5": 1.841,
+        "diesel": 2.036,
+        "samples": 15
+      }
+    ],
+    "weekdayCurve": [
+      {
+        "weekday": 0,
+        "label": "Mo",
+        "e10": 1.781,
+        "e5": 1.841,
+        "diesel": 2.036,
+        "samples": 15
+      }
+    ],
+    "cheapestOpen": [
+      {
+        "id": "e51f1110-7dc1-4f40-bd64-1495229268af",
+        "name": "RAN Station",
+        "brand": "RAN",
+        "street": "Heidenheimer Str. 77",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 1.999
+      },
+      {
+        "id": "2ff08f41-6790-4e3e-996c-156d2d6b1e88",
+        "name": "RAN Station",
+        "brand": "RAN",
+        "street": "Kurt-Mühlen-Str. 2",
+        "place": "Blaustein",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 1.999
+      },
+      {
+        "id": "cd8ba6a6-737b-1ee4-8b93-5b23e811189e",
+        "name": "JET DORNSTADT LERCHENBERGSTR. 7",
+        "brand": "JET",
+        "street": "LERCHENBERGSTR. 7",
+        "place": "DORNSTADT",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 2.009
+      },
+      {
+        "id": "84db67bd-0766-4099-b1cd-0084f7ab936e",
+        "name": "AVIA Tankstelle",
+        "brand": "AVIA",
+        "street": "Blaubeurer Straße 32",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.779,
+        "e5": 1.839,
+        "diesel": 2.009
+      },
+      {
+        "id": "480acb9f-eaff-4806-83b7-b8c68a330269",
+        "name": "Shell Ulm Blaubeurer Str. 101",
+        "brand": "Shell",
+        "street": "Blaubeurer Str. 101",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.779,
+        "e5": 1.839,
+        "diesel": 2.009
+      },
+      {
+        "id": "97c875ea-29a7-4b64-b583-370a8d93f359",
+        "name": "Esso Tankstelle",
+        "brand": "ESSO",
+        "street": "EINSTEINSTR. 2-6",
+        "place": "ULM",
+        "isOpen": true,
+        "e10": 1.779,
+        "e5": 1.839,
+        "diesel": 2.029
+      }
+    ],
+    "byBrand": [
+      {
+        "brand": "RAN",
+        "count": 2,
+        "avgE10": 1.769,
+        "avgE5": 1.829,
+        "avgDiesel": 1.999
+      },
+      {
+        "brand": "JET",
+        "count": 1,
+        "avgE10": 1.769,
+        "avgE5": 1.829,
+        "avgDiesel": 2.009
+      },
+      {
+        "brand": "SHELL",
+        "count": 2,
+        "avgE10": 1.779,
+        "avgE5": 1.839,
+        "avgDiesel": 2.039
+      },
+      {
+        "brand": "ARAL",
+        "count": 4,
+        "avgE10": 1.784,
+        "avgE5": 1.844,
+        "avgDiesel": 2.049
+      },
+      {
+        "brand": "ESSO",
+        "count": 3,
+        "avgE10": 1.786,
+        "avgE5": 1.846,
+        "avgDiesel": 2.036
+      },
+      {
+        "brand": "AVIA",
+        "count": 3,
+        "avgE10": 1.786,
+        "avgE5": 1.846,
+        "avgDiesel": 2.052
+      }
+    ],
+    "advice": {
+      "e10": {
+        "action": "soon",
+        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "bestHour": 20,
+        "worstHour": 7,
+        "currentMedian": 1.779,
+        "currentCheapest": 1.769,
+        "expectedBestPrice": 1.763,
+        "potentialSavingsCt": 2,
+        "savingsPer50L": 1.0,
+        "modelMode": "mtsk_baseline",
+        "collectedHours": 1,
+        "collectedDays": 1,
+        "curve24h": [
+          {
+            "hour": 0,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 1,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 2,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 3,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 4,
+            "price": 1.791,
+            "isMeasured": false
+          },
+          {
+            "hour": 5,
+            "price": 1.807,
+            "isMeasured": false
+          },
+          {
+            "hour": 6,
+            "price": 1.827,
+            "isMeasured": false
+          },
+          {
+            "hour": 7,
+            "price": 1.831,
+            "isMeasured": false
+          },
+          {
+            "hour": 8,
+            "price": 1.815,
+            "isMeasured": false
+          },
+          {
+            "hour": 9,
+            "price": 1.799,
+            "isMeasured": false
+          },
+          {
+            "hour": 10,
+            "price": 1.793,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 1.78,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 1.784,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 1.788,
+            "isMeasured": false
+          },
+          {
+            "hour": 15,
+            "price": 1.779,
+            "isMeasured": false
+          },
+          {
+            "hour": 16,
+            "price": 1.782,
+            "isMeasured": false
+          },
+          {
+            "hour": 17,
+            "price": 1.775,
+            "isMeasured": false
+          },
+          {
+            "hour": 18,
+            "price": 1.769,
+            "isMeasured": false
+          },
+          {
+            "hour": 19,
+            "price": 1.766,
+            "isMeasured": false
+          },
+          {
+            "hour": 20,
+            "price": 1.763,
+            "isMeasured": false
+          },
+          {
+            "hour": 21,
+            "price": 1.765,
+            "isMeasured": false
+          },
+          {
+            "hour": 22,
+            "price": 1.771,
+            "isMeasured": false
+          },
+          {
+            "hour": 23,
+            "price": 1.779,
+            "isMeasured": true
+          }
+        ]
+      },
+      "e5": {
+        "action": "soon",
+        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "bestHour": 20,
+        "worstHour": 7,
+        "currentMedian": 1.839,
+        "currentCheapest": 1.829,
+        "expectedBestPrice": 1.823,
+        "potentialSavingsCt": 2,
+        "savingsPer50L": 1.0,
+        "modelMode": "mtsk_baseline",
+        "collectedHours": 1,
+        "collectedDays": 1,
+        "curve24h": [
+          {
+            "hour": 0,
+            "price": 1.847,
+            "isMeasured": false
+          },
+          {
+            "hour": 1,
+            "price": 1.847,
+            "isMeasured": false
+          },
+          {
+            "hour": 2,
+            "price": 1.847,
+            "isMeasured": false
+          },
+          {
+            "hour": 3,
+            "price": 1.847,
+            "isMeasured": false
+          },
+          {
+            "hour": 4,
+            "price": 1.851,
+            "isMeasured": false
+          },
+          {
+            "hour": 5,
+            "price": 1.867,
+            "isMeasured": false
+          },
+          {
+            "hour": 6,
+            "price": 1.887,
+            "isMeasured": false
+          },
+          {
+            "hour": 7,
+            "price": 1.891,
+            "isMeasured": false
+          },
+          {
+            "hour": 8,
+            "price": 1.875,
+            "isMeasured": false
+          },
+          {
+            "hour": 9,
+            "price": 1.859,
+            "isMeasured": false
+          },
+          {
+            "hour": 10,
+            "price": 1.853,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 1.847,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 1.84,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 1.844,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 1.848,
+            "isMeasured": false
+          },
+          {
+            "hour": 15,
+            "price": 1.839,
+            "isMeasured": false
+          },
+          {
+            "hour": 16,
+            "price": 1.842,
+            "isMeasured": false
+          },
+          {
+            "hour": 17,
+            "price": 1.835,
+            "isMeasured": false
+          },
+          {
+            "hour": 18,
+            "price": 1.829,
+            "isMeasured": false
+          },
+          {
+            "hour": 19,
+            "price": 1.826,
+            "isMeasured": false
+          },
+          {
+            "hour": 20,
+            "price": 1.823,
+            "isMeasured": false
+          },
+          {
+            "hour": 21,
+            "price": 1.825,
+            "isMeasured": false
+          },
+          {
+            "hour": 22,
+            "price": 1.831,
+            "isMeasured": false
+          },
+          {
+            "hour": 23,
+            "price": 1.839,
+            "isMeasured": true
+          }
+        ]
+      },
+      "diesel": {
+        "action": "soon",
+        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "bestHour": 20,
+        "worstHour": 7,
+        "currentMedian": 2.029,
+        "currentCheapest": 1.999,
+        "expectedBestPrice": 2.013,
+        "potentialSavingsCt": 2,
+        "savingsPer50L": 1.0,
+        "modelMode": "mtsk_baseline",
+        "collectedHours": 1,
+        "collectedDays": 1,
+        "curve24h": [
+          {
+            "hour": 0,
+            "price": 2.037,
+            "isMeasured": false
+          },
+          {
+            "hour": 1,
+            "price": 2.037,
+            "isMeasured": false
+          },
+          {
+            "hour": 2,
+            "price": 2.037,
+            "isMeasured": false
+          },
+          {
+            "hour": 3,
+            "price": 2.037,
+            "isMeasured": false
+          },
+          {
+            "hour": 4,
+            "price": 2.041,
+            "isMeasured": false
+          },
+          {
+            "hour": 5,
+            "price": 2.057,
+            "isMeasured": false
+          },
+          {
+            "hour": 6,
+            "price": 2.077,
+            "isMeasured": false
+          },
+          {
+            "hour": 7,
+            "price": 2.081,
+            "isMeasured": false
+          },
+          {
+            "hour": 8,
+            "price": 2.065,
+            "isMeasured": false
+          },
+          {
+            "hour": 9,
+            "price": 2.049,
+            "isMeasured": false
+          },
+          {
+            "hour": 10,
+            "price": 2.043,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 2.037,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 2.03,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 2.034,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 2.038,
+            "isMeasured": false
+          },
+          {
+            "hour": 15,
+            "price": 2.029,
+            "isMeasured": false
+          },
+          {
+            "hour": 16,
+            "price": 2.032,
+            "isMeasured": false
+          },
+          {
+            "hour": 17,
+            "price": 2.025,
+            "isMeasured": false
+          },
+          {
+            "hour": 18,
+            "price": 2.019,
+            "isMeasured": false
+          },
+          {
+            "hour": 19,
+            "price": 2.016,
+            "isMeasured": false
+          },
+          {
+            "hour": 20,
+            "price": 2.013,
+            "isMeasured": false
+          },
+          {
+            "hour": 21,
+            "price": 2.015,
+            "isMeasured": false
+          },
+          {
+            "hour": 22,
+            "price": 2.021,
+            "isMeasured": false
+          },
+          {
+            "hour": 23,
+            "price": 2.029,
+            "isMeasured": true
+          }
+        ]
+      }
+    }
   },
   "rail": {
     "series": []

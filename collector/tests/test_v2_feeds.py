@@ -189,3 +189,72 @@ def test_build_analytics_computes_delta_and_gates_forecast(tmp_path: Path) -> No
     assert garage["forecastNextHourPct"] is None  # Only 1 day collected (<14)
     assert garage["daysCollected"] == 1
     assert garage["sparklinePct"] == [60, 66]
+
+
+def test_fuel_timing_forecast_switches_from_baseline_to_measured_ulm(tmp_path: Path) -> None:
+    from ulm_mining.fuel import FUEL_SCHEMA
+
+    # 1. With 1 snapshot at 07:00 Berlin (morning peak), uses MTS-K baseline transparently
+    morning = datetime(2026, 12, 13, 6, 0, tzinfo=UTC)  # 07:00 CET
+    rows_day1 = [
+        {
+            "snapshot_ts_utc": morning,
+            "station_id": "hem-1",
+            "name": "HEM Ulm",
+            "brand": "HEM",
+            "place": "Ulm",
+            "is_open": True,
+            "e5": 1.849,
+            "e10": 1.789,
+            "diesel": 1.999,
+        }
+    ]
+    _append_dedup_parquet(
+        tmp_path / "2026-12" / "fuel.parquet",
+        rows_day1,
+        FUEL_SCHEMA,
+        ("snapshot_ts_utc", "station_id"),
+    )
+    a1 = build_analytics_payload(tmp_path, morning)
+    adv1 = a1["fuel"]["advice"]["e10"]
+    assert adv1 is not None
+    assert adv1["modelMode"] == "mtsk_baseline"
+    assert adv1["action"] == "wait"
+    assert adv1["bestHour"] == 20
+    assert adv1["potentialSavingsCt"] >= 5
+    assert len(adv1["curve24h"]) == 24
+
+    # 2. Once >= 2 days & >= 12 distinct hours exist, switches automatically to measured ulm_hourly
+    measured_rows = []
+    for day_offset in (0, 1):
+        for hr in range(6, 22):
+            ts = datetime(2026, 12, 14 + day_offset, hr - 1, 0, tzinfo=UTC)
+            # Cheapest at 19:00 CET (1.709), priciest at 07:00 CET (1.809)
+            price = 1.709 if hr == 19 else 1.809 if hr == 7 else 1.759
+            measured_rows.append(
+                {
+                    "snapshot_ts_utc": ts,
+                    "station_id": "hem-1",
+                    "name": "HEM Ulm",
+                    "brand": "HEM",
+                    "place": "Ulm",
+                    "is_open": True,
+                    "e5": round(price + 0.06, 3),
+                    "e10": price,
+                    "diesel": round(price + 0.20, 3),
+                }
+            )
+    _append_dedup_parquet(
+        tmp_path / "2026-12" / "fuel.parquet",
+        measured_rows,
+        FUEL_SCHEMA,
+        ("snapshot_ts_utc", "station_id"),
+    )
+    now_check = datetime(2026, 12, 15, 6, 0, tzinfo=UTC)
+    a2 = build_analytics_payload(tmp_path, now_check)
+    adv2 = a2["fuel"]["advice"]["e10"]
+    assert adv2["modelMode"] == "ulm_hourly"
+    assert adv2["bestHour"] == 19
+    assert adv2["expectedBestPrice"] == 1.709
+    assert adv2["collectedDays"] >= 2
+
