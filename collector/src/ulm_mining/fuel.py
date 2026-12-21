@@ -53,11 +53,15 @@ class FuelSnapshot(BaseModel):
     updated_at_iso: str
     status: str  # "live" | "key_required" | "error"
     station_count: int = 0
+    open_count: int = 0
     median_e5: float | None = None
     median_e10: float | None = None
     median_diesel: float | None = None
+    cheapest_e5: float | None = None
     cheapest_e10: float | None = None
     cheapest_diesel: float | None = None
+    spread_e10_ct: int | None = None
+    spread_diesel_ct: int | None = None
     stations: list[FuelStation] = Field(default_factory=list)
 
 
@@ -69,6 +73,12 @@ def _valid_price(val: Any) -> float | None:
     except (TypeError, ValueError):
         return None
     return round(p, 3) if 0.5 <= p <= 4.0 else None
+
+
+def _spread_ct(vals: list[float]) -> int | None:
+    if len(vals) < 2:
+        return None
+    return max(0, round((max(vals) - min(vals)) * 100))
 
 
 def parse_tankerkoenig_response(payload: dict[str, Any], now: datetime) -> FuelSnapshot:
@@ -108,11 +118,15 @@ def parse_tankerkoenig_response(payload: dict[str, Any], now: datetime) -> FuelS
         updated_at_iso=_iso(now),
         status="live",
         station_count=len(stations),
+        open_count=len(open_stations),
         median_e5=round(statistics.median(e5_vals), 3) if e5_vals else None,
         median_e10=round(statistics.median(e10_vals), 3) if e10_vals else None,
         median_diesel=round(statistics.median(diesel_vals), 3) if diesel_vals else None,
+        cheapest_e5=min(e5_vals) if e5_vals else None,
         cheapest_e10=min(e10_vals) if e10_vals else None,
         cheapest_diesel=min(diesel_vals) if diesel_vals else None,
+        spread_e10_ct=_spread_ct(e10_vals),
+        spread_diesel_ct=_spread_ct(diesel_vals),
         stations=stations,
     )
 
@@ -123,6 +137,8 @@ async def write_fuel_snapshot(data_dir: Path, now: datetime) -> int:
     out = data_dir / "fuel.json"
 
     if not api_key:
+        if out.exists():
+            return 0
         stub = FuelSnapshot(updated_at_iso=_iso(now), status="key_required")
         out.write_text(json.dumps(stub.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
         return 0
@@ -135,10 +151,18 @@ async def write_fuel_snapshot(data_dir: Path, now: datetime) -> int:
         "type": "all",
         "apikey": api_key,
     }
-    async with httpx.AsyncClient(timeout=12.0) as client:
-        res = await client.get(TANKERKOENIG_LIST_URL, params=params)
-        res.raise_for_status()
-        snap = parse_tankerkoenig_response(res.json(), now)
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            res = await client.get(TANKERKOENIG_LIST_URL, params=params)
+            if res.status_code >= 400:
+                raise RuntimeError(f"Tankerkoenig HTTP {res.status_code}")
+            snap = parse_tankerkoenig_response(res.json(), now)
+    except httpx.HTTPError as exc:
+        # Never propagate raw httpx exception messages containing ?apikey=...
+        raise RuntimeError(f"Tankerkoenig network error: {type(exc).__name__}") from None
+
+    if snap.status != "live" or not snap.stations:
+        raise RuntimeError("Tankerkoenig returned empty or error payload")
 
     out.write_text(json.dumps(snap.model_dump(mode="json"), ensure_ascii=False, indent=2), encoding="utf-8")
 

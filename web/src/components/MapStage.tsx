@@ -9,8 +9,9 @@ import {
   prepareSegments,
   type PrecomputedSegment,
 } from '@/lib/transit/interpolate';
-import { buildVehicle3DFeatures, registerAllSprites } from '@/components/map-sprites';
+import { buildVehicle3DFeatures, registerAllSprites, resolveDynamicSprite } from '@/components/map-sprites';
 import type {
+  FuelKind,
   FullTripDetail,
   InterpolatedVehicle,
   LayerId,
@@ -24,7 +25,6 @@ const MAX_BOUNDS: [[number, number], [number, number]] = [
   [9.55, 48.12],
   [10.45, 48.68],
 ];
-
 const STYLES = {
   light2d: 'https://tiles.openfreemap.org/styles/positron',
   dark2d: 'https://tiles.openfreemap.org/styles/dark',
@@ -41,7 +41,7 @@ const EMPTY_FC: GeoJSON.FeatureCollection = { type: 'FeatureCollection', feature
 const LAYER_CAMERA_FOCUS: Partial<Record<LayerId, { center: [number, number]; zoom: number }>> = {
   transit: { center: [9.9916, 48.3975], zoom: 13.4 },
   traffic: { center: [9.9916, 48.3975], zoom: 13.1 },
-  parking: { center: [9.9925, 48.3978], zoom: 14.1 },
+  parking: { center: [9.9922, 48.3985], zoom: 14.2 },
   fuel: { center: [9.9916, 48.3975], zoom: 12.6 },
   charging: { center: [9.9916, 48.3975], zoom: 13.0 },
   bikes: { center: [9.982, 48.398], zoom: 13.2 },
@@ -53,55 +53,46 @@ const LAYER_CAMERA_FOCUS: Partial<Record<LayerId, { center: [number, number]; zo
   iot: { center: [9.991, 48.399], zoom: 13.6 },
 };
 
-/** Generate tiny perpendicular stop tick-marks along a trip polyline in exact route color. */
-function buildStopTickFeatures(trip: FullTripDetail): GeoJSON.Feature[] {
-  const features: GeoJSON.Feature[] = [];
-  const coords = trip.coords;
-  const tickHalfLen = 0.00042; // ~35m crisp dash across route line
+const INTERACTIVE_LAYERS = [
+  'vehicles-model',
+  'vehicles-arrow',
+  'vehicles-3d-layer',
+  'parking-pts',
+  'fuel-pts',
+  'charging-pts',
+  'bikes-pts',
+  'water-pts',
+  'air-pts',
+  'airspace-pts',
+  'rw-pts-layer',
+  'rw-lines-layer',
+  'traffic-lines-layer',
+  'iot-pts',
+];
 
-  for (let i = 0; i < trip.stops.length; i++) {
-    const s = trip.stops[i];
-    // Estimate local route tangent from nearest polyline segment or neighbor stop
-    let dx = 1;
-    let dy = 0;
-    if (i < trip.stops.length - 1) {
-      dx = trip.stops[i + 1].lon - s.lon;
-      dy = trip.stops[i + 1].lat - s.lat;
-    } else if (i > 0) {
-      dx = s.lon - trip.stops[i - 1].lon;
-      dy = s.lat - trip.stops[i - 1].lat;
-    } else if (coords.length >= 2) {
-      dx = coords[1][0] - coords[0][0];
-      dy = coords[1][1] - coords[0][1];
-    }
+function buildStopTickFeatures(trip: FullTripDetail): GeoJSON.Feature[] {
+  const tickHalfLen = 0.00042;
+  return trip.stops.map((s, i) => {
+    const next = trip.stops[i + 1];
+    const prev = trip.stops[i - 1];
+    const dx = next ? next.lon - s.lon : prev ? s.lon - prev.lon : (trip.coords[1]?.[0] ?? 1) - (trip.coords[0]?.[0] ?? 0);
+    const dy = next ? next.lat - s.lat : prev ? s.lat - prev.lat : (trip.coords[1]?.[1] ?? 0) - (trip.coords[0]?.[1] ?? 0);
     const len = Math.hypot(dx * 0.664, dy) || 1;
     const nx = (-dy / len) * (tickHalfLen / 0.664);
     const ny = ((dx * 0.664) / len) * tickHalfLen;
-
-    features.push({
+    return {
       type: 'Feature',
-      geometry: {
-        type: 'LineString',
-        coordinates: [
-          [s.lon - nx, s.lat - ny],
-          [s.lon + nx, s.lat + ny],
-        ],
-      },
-      properties: {
-        color: trip.color,
-        name: s.name,
-        passed: s.passed,
-        isTerminal: i === 0 || i === trip.stops.length - 1,
-      },
-    });
-  }
-  return features;
+      geometry: { type: 'LineString', coordinates: [[s.lon - nx, s.lat - ny], [s.lon + nx, s.lat + ny]] },
+      properties: { color: trip.color, name: s.name, passed: s.passed, isTerminal: i === 0 || i === trip.stops.length - 1 },
+    };
+  });
 }
 
 interface MapStageProps {
   dark: boolean;
   is3D: boolean;
   aerial: boolean;
+  fuelKind: FuelKind;
   activeLayer: LayerId | null;
   visibleLayers: Set<LayerId>;
   vehiclesData: LiveVehiclesResponse | null;
@@ -120,6 +111,7 @@ export function MapStage({
   dark,
   is3D,
   aerial,
+  fuelKind,
   activeLayer,
   visibleLayers,
   vehiclesData,
@@ -138,45 +130,34 @@ export function MapStage({
   const readyRef = useRef(false);
   const preparedRef = useRef<PrecomputedSegment[]>([]);
   const latestVehiclesRef = useRef<Map<string, InterpolatedVehicle>>(new Map());
-  const visibleLayersRef = useRef(visibleLayers);
-  const layerDataRef = useRef(layerData);
-  const is3DRef = useRef(is3D);
-  const onSelectRef = useRef(onSelect);
-  const onCountRef = useRef(onActiveVehicleCount);
+  const stateRef = useRef({ dark, is3D, aerial, fuelKind, visibleLayers, layerData, radarFramePath, onSelect, onActiveVehicleCount });
+  stateRef.current = { dark, is3D, aerial, fuelKind, visibleLayers, layerData, radarFramePath, onSelect, onActiveVehicleCount };
   const userMarkerRef = useRef<maplibregl.Marker | null>(null);
   const currentRadarTileRef = useRef<string | null>(null);
-
-  visibleLayersRef.current = visibleLayers;
-  layerDataRef.current = layerData;
-  is3DRef.current = is3D;
-  onSelectRef.current = onSelect;
-  onCountRef.current = onActiveVehicleCount;
+  const had3DDataRef = useRef(false);
+  const lastCountRef = useRef(-1);
 
   useEffect(() => {
     preparedRef.current = vehiclesData ? prepareSegments(vehiclesData.segments) : [];
   }, [vehiclesData]);
 
   const setupSourcesAndLayers = (map: MLMap) => {
+    const { dark: isDark, is3D: in3D } = stateRef.current;
     registerAllSprites(map);
     const firstSymbol = map.getStyle().layers?.find((l) => l.type === 'symbol')?.id;
 
     // 1. Optional DOP20 Aerial (BY + BW)
-    if (!map.getSource('dop20-by')) {
-      map.addSource('dop20-by', { type: 'raster', tiles: [DOP20_BY], tileSize: 256, maxzoom: 19 });
-      map.addLayer(
-        { id: 'dop20-by-layer', type: 'raster', source: 'dop20-by', layout: { visibility: 'none' } },
-        firstSymbol
-      );
-    }
-    if (!map.getSource('dop20-bw')) {
-      map.addSource('dop20-bw', { type: 'raster', tiles: [DOP20_BW], tileSize: 256, maxzoom: 19 });
-      map.addLayer(
-        { id: 'dop20-bw-layer', type: 'raster', source: 'dop20-bw', layout: { visibility: 'none' } },
-        firstSymbol
-      );
+    for (const [src, lid, url] of [
+      ['dop20-by', 'dop20-by-layer', DOP20_BY],
+      ['dop20-bw', 'dop20-bw-layer', DOP20_BW],
+    ] as const) {
+      if (!map.getSource(src)) {
+        map.addSource(src, { type: 'raster', tiles: [url], tileSize: 256, maxzoom: 19 });
+        map.addLayer({ id: lid, type: 'raster', source: src, layout: { visibility: 'none' } }, firstSymbol);
+      }
     }
 
-    // 2. Live Traffic / Stau street corridors
+    // 2. Traffic & Roadworks lines + badges
     if (!map.getSource('traffic-lines')) {
       map.addSource('traffic-lines', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -191,8 +172,6 @@ export function MapStage({
         },
       });
     }
-
-    // 3. Roadworks polylines & modern warning badges
     if (!map.getSource('rw-lines')) {
       map.addSource('rw-lines', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -221,78 +200,27 @@ export function MapStage({
       });
     }
 
-    // 4. Full Selected Vehicle Route + Perpendicular Stop Ticks in exact line color
+    // 3. Selected Vehicle Route + Stop Ticks
     if (!map.getSource('trip-corridor')) {
       map.addSource('trip-corridor', { type: 'geojson', data: EMPTY_FC });
-      map.addLayer({
-        id: 'trip-corridor-glow',
-        type: 'line',
-        source: 'trip-corridor',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': 11,
-          'line-opacity': 0.22,
-        },
-      });
-      map.addLayer({
-        id: 'trip-corridor-line',
-        type: 'line',
-        source: 'trip-corridor',
-        layout: { 'line-cap': 'round', 'line-join': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': 4,
-          'line-opacity': 0.95,
-        },
-      });
+      map.addLayer({ id: 'trip-corridor-glow', type: 'line', source: 'trip-corridor', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 11, 'line-opacity': 0.22 } });
+      map.addLayer({ id: 'trip-corridor-line', type: 'line', source: 'trip-corridor', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 4, 'line-opacity': 0.95 } });
     }
     if (!map.getSource('trip-stop-ticks')) {
       map.addSource('trip-stop-ticks', { type: 'geojson', data: EMPTY_FC });
-      map.addLayer({
-        id: 'trip-stop-ticks-halo',
-        type: 'line',
-        source: 'trip-stop-ticks',
-        layout: { 'line-cap': 'round' },
-        paint: {
-          'line-color': '#ffffff',
-          'line-width': ['case', ['get', 'isTerminal'], 7.5, 5.5],
-          'line-opacity': 0.9,
-        },
-      });
-      map.addLayer({
-        id: 'trip-stop-ticks-line',
-        type: 'line',
-        source: 'trip-stop-ticks',
-        layout: { 'line-cap': 'round' },
-        paint: {
-          'line-color': ['get', 'color'],
-          'line-width': ['case', ['get', 'isTerminal'], 4.5, 3],
-          'line-opacity': ['case', ['get', 'passed'], 0.45, 1],
-        },
-      });
+      map.addLayer({ id: 'trip-stop-ticks-halo', type: 'line', source: 'trip-stop-ticks', layout: { 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': ['case', ['get', 'isTerminal'], 7.5, 5.5], 'line-opacity': 0.9 } });
+      map.addLayer({ id: 'trip-stop-ticks-line', type: 'line', source: 'trip-stop-ticks', layout: { 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': ['case', ['get', 'isTerminal'], 4.5, 3], 'line-opacity': ['case', ['get', 'passed'], 0.45, 1] } });
     }
 
-    // 5. EV Charging & Sharing (clustered + crisp electric bolt badge)
+    // 4. EV Charging & Sharing (clustered)
     if (!map.getSource('charging-src')) {
-      map.addSource('charging-src', {
-        type: 'geojson',
-        data: EMPTY_FC,
-        cluster: true,
-        clusterMaxZoom: 14,
-        clusterRadius: 42,
-      });
+      map.addSource('charging-src', { type: 'geojson', data: EMPTY_FC, cluster: true, clusterMaxZoom: 14, clusterRadius: 42 });
       map.addLayer({
         id: 'charging-clusters',
         type: 'circle',
         source: 'charging-src',
         filter: ['has', 'point_count'],
-        paint: {
-          'circle-color': '#059669',
-          'circle-radius': ['step', ['get', 'point_count'], 15, 15, 19, 50, 23],
-          'circle-stroke-width': 2.5,
-          'circle-stroke-color': '#ffffff',
-        },
+        paint: { 'circle-color': '#059669', 'circle-radius': ['step', ['get', 'point_count'], 15, 15, 19, 50, 23], 'circle-stroke-width': 2.5, 'circle-stroke-color': '#ffffff' },
       });
       map.addLayer({
         id: 'charging-cluster-count',
@@ -307,43 +235,42 @@ export function MapStage({
         type: 'symbol',
         source: 'charging-src',
         filter: ['!', ['has', 'point_count']],
-        layout: {
-          'icon-image': ['match', ['get', 'kind'], 'sharing', 'pin-sharing', 'pin-ev'],
-          'icon-size': 0.72,
-          'icon-allow-overlap': true,
-        },
+        layout: { 'icon-image': ['match', ['get', 'kind'], 'sharing', 'pin-sharing', 'pin-ev'], 'icon-size': 0.72, 'icon-allow-overlap': true },
       });
     }
 
-    // 6. Modern Parking Capsule Pills (sleek P-pill + bold count)
-    if (!map.getSource('parking-src')) {
-      map.addSource('parking-src', { type: 'geojson', data: EMPTY_FC });
-      map.addLayer({
-        id: 'parking-pts',
-        type: 'symbol',
-        source: 'parking-src',
-        layout: {
-          'icon-image': ['get', 'icon'],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 11, 0.75, 14, 0.95],
-          'icon-allow-overlap': true,
-          'text-field': ['get', 'label'],
-          'text-size': 11,
-          'text-font': ['Noto Sans Bold'],
-          'text-offset': [0.85, 0],
-          'text-allow-overlap': true,
-        },
-        paint: {
-          'text-color': '#0f172a',
-        },
-      });
-    }
-
-    // 7. Crisp Sprite Layers for Fuel, Bikes, Water, Air/ODL, IoT
-    const addSpriteLayer = (srcId: string, layerId: string, textColor = '#0f172a') => {
-      if (map.getSource(srcId)) return;
+    // 5. Dynamic Retina Pill Layers (Parking & Fuel — icon IS the complete auto-sized pill!)
+    for (const [srcId, lid, allowOverlap] of [
+      ['parking-src', 'parking-pts', true],
+      ['fuel-src', 'fuel-pts', false],
+    ] as const) {
+      if (map.getSource(srcId)) continue;
       map.addSource(srcId, { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
-        id: layerId,
+        id: lid,
+        type: 'symbol',
+        source: srcId,
+        layout: {
+          'icon-image': ['get', 'icon'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 10.5, 0.72, 13.5, 0.88, 15.5, 1.0],
+          'icon-allow-overlap': allowOverlap,
+          'icon-padding': 2,
+          'symbol-sort-key': ['get', 'sortKey'],
+        },
+      });
+    }
+
+    // 6. Standard Badge + Label Layers (Bikes, Water, Air, IoT)
+    for (const [srcId, lid] of [
+      ['bikes-src', 'bikes-pts'],
+      ['water-src', 'water-pts'],
+      ['air-src', 'air-pts'],
+      ['iot-src', 'iot-pts'],
+    ] as const) {
+      if (map.getSource(srcId)) continue;
+      map.addSource(srcId, { type: 'geojson', data: EMPTY_FC });
+      map.addLayer({
+        id: lid,
         type: 'symbol',
         source: srcId,
         layout: {
@@ -357,37 +284,24 @@ export function MapStage({
           'text-allow-overlap': false,
         },
         paint: {
-          'text-color': dark ? '#f8fafc' : textColor,
-          'text-halo-color': dark ? '#0b1116' : '#ffffff',
+          'text-color': isDark ? '#f8fafc' : '#0f172a',
+          'text-halo-color': isDark ? '#0b1116' : '#ffffff',
           'text-halo-width': 1.8,
         },
       });
-    };
+    }
 
-    addSpriteLayer('fuel-src', 'fuel-pts');
-    addSpriteLayer('bikes-src', 'bikes-pts');
-    addSpriteLayer('water-src', 'water-pts');
-    addSpriteLayer('air-src', 'air-pts');
-    addSpriteLayer('iot-src', 'iot-pts');
-
-    // 8. TRUE 3D GPU-Extruded Moving Vehicles (visible ONLY in 3D mode!)
+    // 7. 3D GPU-Extruded Moving Vehicles + Zoom-Adaptive 2D Vehicles
     if (!map.getSource('vehicles-3d-src')) {
       map.addSource('vehicles-3d-src', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
         id: 'vehicles-3d-layer',
         type: 'fill-extrusion',
         source: 'vehicles-3d-src',
-        layout: { visibility: is3DRef.current ? 'visible' : 'none' },
-        paint: {
-          'fill-extrusion-color': ['get', 'color'],
-          'fill-extrusion-height': ['get', 'height'],
-          'fill-extrusion-base': ['get', 'base'],
-          'fill-extrusion-opacity': 0.96,
-        },
+        layout: { visibility: in3D ? 'visible' : 'none' },
+        paint: { 'fill-extrusion-color': ['get', 'color'], 'fill-extrusion-height': ['get', 'height'], 'fill-extrusion-base': ['get', 'base'], 'fill-extrusion-opacity': 0.96 },
       });
     }
-
-    // 9. Zoom-Adaptive 2D Vehicles: Arrow far out (<13.6) -> Detailed Top-Down Bus/Tram/ICE/RE Models zoomed in (>=13.6)!
     if (!map.getSource('vehicles-src')) {
       map.addSource('vehicles-src', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -403,8 +317,6 @@ export function MapStage({
           'circle-stroke-opacity': 0.85,
         },
       });
-
-      // Far-out sleek directional arrow (zoom < 13.6)
       map.addLayer({
         id: 'vehicles-arrow',
         type: 'symbol',
@@ -412,14 +324,7 @@ export function MapStage({
         maxzoom: 13.6,
         layout: {
           'icon-image': 'veh-arrow',
-          'icon-size': [
-            'match',
-            ['get', 'mode'],
-            'highspeed_rail', 0.95,
-            'regional_rail', 0.86,
-            'tram', 0.82,
-            0.72,
-          ],
+          'icon-size': ['match', ['get', 'mode'], 'highspeed_rail', 0.95, 'regional_rail', 0.86, 'tram', 0.82, 0.72],
           'icon-rotate': ['get', 'bearing'],
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
@@ -427,53 +332,32 @@ export function MapStage({
         },
         paint: { 'icon-color': ['get', 'color'] },
       });
-
-      // Zoomed-in crisp top-down 2D vehicle models (SWU Elektrobus, Tram, ICE, RE, FlixBus — zoom >= 13.6)
       map.addLayer({
         id: 'vehicles-model',
         type: 'symbol',
         source: 'vehicles-src',
         minzoom: 13.6,
         layout: {
-          'icon-image': [
-            'match',
-            ['get', 'mode'],
-            'tram', 'model-tram',
-            'highspeed_rail', 'model-ice',
-            'regional_rail', 'model-regio',
-            'coach', 'model-coach',
-            'model-bus',
-          ],
-          'icon-size': ['interpolate', ['linear'], ['zoom'], 13.6, 0.5, 16, 0.78, 18, 1.05],
+          visibility: in3D ? 'none' : 'visible',
+          'icon-image': ['match', ['get', 'mode'], 'tram', 'model-tram', 'highspeed_rail', 'model-ice', 'regional_rail', 'model-regio', 'coach', 'model-coach', 'model-bus'],
+          'icon-size': ['interpolate', ['linear'], ['zoom'], 13.6, 0.52, 16, 0.8, 18, 1.05],
           'icon-rotate': ['get', 'bearing'],
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
           'icon-ignore-placement': true,
         },
       });
-
-      // Crisp line number badge
       map.addLayer({
         id: 'vehicles-lbl',
         type: 'symbol',
         source: 'vehicles-src',
         minzoom: 11.4,
-        layout: {
-          'text-field': ['get', 'line'],
-          'text-size': 10,
-          'text-font': ['Noto Sans Bold'],
-          'text-offset': [0, 1.45],
-          'text-allow-overlap': false,
-        },
-        paint: {
-          'text-color': ['get', 'color'],
-          'text-halo-color': dark ? '#0b1116' : '#ffffff',
-          'text-halo-width': 1.8,
-        },
+        layout: { 'text-field': ['get', 'line'], 'text-size': 10, 'text-font': ['Noto Sans Bold'], 'text-offset': [0, 1.45], 'text-allow-overlap': false },
+        paint: { 'text-color': ['get', 'color'], 'text-halo-color': isDark ? '#0b1116' : '#ffffff', 'text-halo-width': 1.8 },
       });
     }
 
-    // 10. Live Airspace (planes + red Christoph 22 heli)
+    // 8. Live Airspace
     if (!map.getSource('airspace-src')) {
       map.addSource('airspace-src', { type: 'geojson', data: EMPTY_FC });
       map.addLayer({
@@ -487,103 +371,9 @@ export function MapStage({
           'icon-rotation-alignment': 'map',
           'icon-allow-overlap': true,
         },
-        paint: {
-          'icon-color': ['case', ['get', 'isRescue'], '#dc2626', dark ? '#f8fafc' : '#0f172a'],
-        },
+        paint: { 'icon-color': ['case', ['get', 'isRescue'], '#dc2626', isDark ? '#f8fafc' : '#0f172a'] },
       });
     }
-
-    const interactiveLayers = [
-      'vehicles-model',
-      'vehicles-arrow',
-      'vehicles-3d-layer',
-      'parking-pts',
-      'fuel-pts',
-      'charging-pts',
-      'bikes-pts',
-      'water-pts',
-      'air-pts',
-      'airspace-pts',
-      'rw-pts-layer',
-      'rw-lines-layer',
-      'traffic-lines-layer',
-      'iot-pts',
-    ];
-
-    for (const lid of interactiveLayers) {
-      map.on('mouseenter', lid, () => {
-        map.getCanvas().style.cursor = 'pointer';
-      });
-      map.on('mouseleave', lid, () => {
-        map.getCanvas().style.cursor = '';
-      });
-    }
-
-    map.on('click', (e) => {
-      const hits = map.queryRenderedFeatures(e.point, {
-        layers: interactiveLayers.filter((l) => Boolean(map.getLayer(l))),
-      });
-      if (!hits.length) {
-        onSelectRef.current(null);
-        return;
-      }
-      const f = hits[0];
-      const lid = f.layer.id;
-      const id = String(f.properties?.id ?? '');
-
-      if (lid === 'vehicles-model' || lid === 'vehicles-arrow' || lid === 'vehicles-3d-layer') {
-        const v = latestVehiclesRef.current.get(id);
-        if (v) onSelectRef.current({ kind: 'vehicle', data: v });
-      } else if (lid === 'traffic-lines-layer') {
-        const c = layerDataRef.current.traffic?.traffic?.corridors.find((x) => x.id === id);
-        if (c) onSelectRef.current({ kind: 'traffic', data: c });
-      } else if (lid === 'parking-pts') {
-        const g = layerDataRef.current.parking?.parking?.find((x) => x.id === id);
-        if (g) onSelectRef.current({ kind: 'parking', data: g });
-      } else if (lid === 'fuel-pts') {
-        const fuel = layerDataRef.current.fuel?.fuel;
-        const s = fuel?.stations.find((x) => x.id === id);
-        if (s) {
-          onSelectRef.current({
-            kind: 'fuel',
-            data: s,
-            medianE10: fuel?.medianE10 ?? null,
-            medianDiesel: fuel?.medianDiesel ?? null,
-          });
-        }
-      } else if (lid === 'charging-pts') {
-        const c = layerDataRef.current.charging?.charging?.find((x) => x.id === id);
-        if (c) onSelectRef.current({ kind: 'charging', data: c });
-      } else if (lid === 'bikes-pts') {
-        const b = layerDataRef.current.bikes?.bikes?.find((x) => x.id === id);
-        if (b) onSelectRef.current({ kind: 'bike', data: b });
-      } else if (lid === 'water-pts') {
-        const w = layerDataRef.current.water?.water?.find((x) => x.id === id);
-        if (w) onSelectRef.current({ kind: 'water', data: w });
-      } else if (lid === 'air-pts') {
-        const a = layerDataRef.current.air?.air?.stations.find((x) => x.id === id);
-        if (a) onSelectRef.current({ kind: 'air', data: a });
-      } else if (lid === 'airspace-pts') {
-        const ac = layerDataRef.current.airspace?.airspace?.find((x) => x.hex === id);
-        if (ac) onSelectRef.current({ kind: 'aircraft', data: ac });
-      } else if (lid === 'rw-pts-layer' || lid === 'rw-lines-layer') {
-        const r = layerDataRef.current.roadworks?.roadworks?.find((x) => x.id === id);
-        if (r) onSelectRef.current({ kind: 'roadwork', data: r });
-      } else if (lid === 'iot-pts') {
-        const n = layerDataRef.current.iot?.iot?.nodes.find((x) => x.id === id);
-        if (n) onSelectRef.current({ kind: 'iot', data: n });
-      }
-    });
-
-    map.on('click', 'charging-clusters', async (e) => {
-      const features = map.queryRenderedFeatures(e.point, { layers: ['charging-clusters'] });
-      const cid = features[0]?.properties?.cluster_id;
-      const src = map.getSource('charging-src') as GeoJSONSource | undefined;
-      if (cid == null || !src) return;
-      const zoom = await src.getClusterExpansionZoom(Number(cid));
-      const coords = (features[0].geometry as GeoJSON.Point).coordinates as [number, number];
-      map.easeTo({ center: coords, zoom, duration: 400 });
-    });
 
     readyRef.current = true;
   };
@@ -604,27 +394,115 @@ export function MapStage({
     });
     mapRef.current = map;
 
-    map.on('load', () => {
-      setupSourcesAndLayers(map);
-      syncAllLayers(map, visibleLayersRef.current, layerDataRef.current, aerial, radarFramePath, currentRadarTileRef);
+    // Bind dynamic sprite generator & map events ONCE (zero listener leak across Dark/3D switches!)
+    map.on('styleimagemissing', (e) => {
+      resolveDynamicSprite(map, e.id);
     });
 
+    map.on('mousemove', (e) => {
+      if (!readyRef.current) return;
+      const activeIds = [...INTERACTIVE_LAYERS, 'charging-clusters'].filter((l) => Boolean(map.getLayer(l)));
+      const hit = map.queryRenderedFeatures(e.point, { layers: activeIds });
+      map.getCanvas().style.cursor = hit.length ? 'pointer' : '';
+    });
+
+    map.on('click', async (e) => {
+      if (!readyRef.current) return;
+      const clusterHits = map.getLayer('charging-clusters')
+        ? map.queryRenderedFeatures(e.point, { layers: ['charging-clusters'] })
+        : [];
+      if (clusterHits.length) {
+        const cid = clusterHits[0].properties?.cluster_id;
+        const src = map.getSource('charging-src') as GeoJSONSource | undefined;
+        if (cid != null && src) {
+          const zoom = await src.getClusterExpansionZoom(Number(cid));
+          map.easeTo({ center: (clusterHits[0].geometry as GeoJSON.Point).coordinates as [number, number], zoom, duration: 400 });
+          return;
+        }
+      }
+
+      const hits = map.queryRenderedFeatures(e.point, {
+        layers: INTERACTIVE_LAYERS.filter((l) => Boolean(map.getLayer(l))),
+      });
+      const { layerData: data, onSelect: pick } = stateRef.current;
+      if (!hits.length) return pick(null);
+
+      const lid = hits[0].layer.id;
+      const id = String(hits[0].properties?.id ?? '');
+      if (lid === 'vehicles-model' || lid === 'vehicles-arrow' || lid === 'vehicles-3d-layer') {
+        const v = latestVehiclesRef.current.get(id);
+        if (v) pick({ kind: 'vehicle', data: v });
+      } else if (lid === 'traffic-lines-layer') {
+        const c = data.traffic?.traffic?.corridors.find((x) => x.id === id);
+        if (c) pick({ kind: 'traffic', data: c });
+      } else if (lid === 'parking-pts') {
+        const g = data.parking?.parking?.find((x) => x.id === id);
+        if (g) pick({ kind: 'parking', data: g });
+      } else if (lid === 'fuel-pts') {
+        const fuel = data.fuel?.fuel;
+        const s = fuel?.stations.find((x) => x.id === id);
+        if (s && fuel) {
+          pick({
+            kind: 'fuel',
+            data: s,
+            medianE10: fuel.medianE10,
+            medianE5: fuel.medianE5,
+            medianDiesel: fuel.medianDiesel,
+            advice: fuel.advice,
+          });
+        }
+      } else if (lid === 'charging-pts') {
+        const c = data.charging?.charging?.find((x) => x.id === id);
+        if (c) pick({ kind: 'charging', data: c });
+      } else if (lid === 'bikes-pts') {
+        const b = data.bikes?.bikes?.find((x) => x.id === id);
+        if (b) pick({ kind: 'bike', data: b });
+      } else if (lid === 'water-pts') {
+        const w = data.water?.water?.find((x) => x.id === id);
+        if (w) pick({ kind: 'water', data: w });
+      } else if (lid === 'air-pts') {
+        const a = data.air?.air?.stations.find((x) => x.id === id);
+        if (a) pick({ kind: 'air', data: a });
+      } else if (lid === 'airspace-pts') {
+        const ac = data.airspace?.airspace?.find((x) => x.hex === id);
+        if (ac) pick({ kind: 'aircraft', data: ac });
+      } else if (lid === 'rw-pts-layer' || lid === 'rw-lines-layer') {
+        const r = data.roadworks?.roadworks?.find((x) => x.id === id);
+        if (r) pick({ kind: 'roadwork', data: r });
+      } else if (lid === 'iot-pts') {
+        const n = data.iot?.iot?.nodes.find((x) => x.id === id);
+        if (n) pick({ kind: 'iot', data: n });
+      }
+    });
+
+    map.on('load', () => {
+      setupSourcesAndLayers(map);
+      const s = stateRef.current;
+      syncAllLayers(map, s.visibleLayers, s.layerData, s.aerial, s.dark, s.fuelKind, s.radarFramePath, currentRadarTileRef);
+    });
+
+    // Adaptive, tab-visibility-aware vehicle motion loop (zero wasted CPU when idle or hidden)
     let rafId = 0;
     let lastTick = 0;
     const tick = (ts: number) => {
       rafId = requestAnimationFrame(tick);
-      if (!readyRef.current || ts - lastTick < 40) return;
+      if (document.hidden || !readyRef.current) return;
+      const minInterval = map.getZoom() >= 13.5 ? 55 : 130;
+      if (ts - lastTick < minInterval) return;
       lastTick = ts;
 
       const src = map.getSource('vehicles-src') as GeoJSONSource | undefined;
-      const src3d = map.getSource('vehicles-3d-src') as GeoJSONSource | undefined;
       if (!src) return;
+      const src3d = map.getSource('vehicles-3d-src') as GeoJSONSource | undefined;
 
-      if (!visibleLayersRef.current.has('transit')) {
+      if (!stateRef.current.visibleLayers.has('transit') || preparedRef.current.length === 0) {
         if (latestVehiclesRef.current.size > 0) {
           latestVehiclesRef.current.clear();
           src.setData(EMPTY_FC);
-          src3d?.setData(EMPTY_FC);
+        }
+        if (had3DDataRef.current && src3d) {
+          src3d.setData(EMPTY_FC);
+          had3DDataRef.current = false;
         }
         return;
       }
@@ -638,26 +516,24 @@ export function MapStage({
         features[i] = {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [v.lon, v.lat] },
-          properties: {
-            id: v.id,
-            mode: v.mode,
-            line: v.line,
-            color: v.color,
-            bearing: v.bearing,
-            delaySec: v.delaySec,
-          },
+          properties: { id: v.id, mode: v.mode, line: v.line, color: v.color, bearing: v.bearing, delaySec: v.delaySec },
         };
       }
       latestVehiclesRef.current = nextMap;
       src.setData({ type: 'FeatureCollection', features });
-      if (src3d) {
-        src3d.setData(
-          is3DRef.current
-            ? { type: 'FeatureCollection', features: buildVehicle3DFeatures(active) }
-            : EMPTY_FC
-        );
+
+      if (stateRef.current.is3D && src3d) {
+        src3d.setData({ type: 'FeatureCollection', features: buildVehicle3DFeatures(active) });
+        had3DDataRef.current = true;
+      } else if (had3DDataRef.current && src3d) {
+        src3d.setData(EMPTY_FC);
+        had3DDataRef.current = false;
       }
-      onCountRef.current(active.length);
+
+      if (active.length !== lastCountRef.current) {
+        lastCountRef.current = active.length;
+        stateRef.current.onActiveVehicleCount(active.length);
+      }
     };
     rafId = requestAnimationFrame(tick);
 
@@ -670,7 +546,6 @@ export function MapStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Switch basemap & toggle native 3D building + 3D vehicle layers
   const prevStyleRef = useRef<string>(STYLES.light2d);
   useEffect(() => {
     const map = mapRef.current;
@@ -683,38 +558,30 @@ export function MapStage({
       map.setStyle(nextStyle);
       map.once('style.load', () => {
         setupSourcesAndLayers(map);
-        syncAllLayers(map, visibleLayersRef.current, layerDataRef.current, aerial, radarFramePath, currentRadarTileRef);
+        const s = stateRef.current;
+        syncAllLayers(map, s.visibleLayers, s.layerData, s.aerial, s.dark, s.fuelKind, s.radarFramePath, currentRadarTileRef);
       });
     } else if (readyRef.current) {
-      if (map.getLayer('vehicles-3d-layer')) {
-        map.setLayoutProperty('vehicles-3d-layer', 'visibility', is3D ? 'visible' : 'none');
-      }
-      if (map.getLayer('vehicles-model')) {
-        map.setLayoutProperty('vehicles-model', 'visibility', is3D ? 'none' : 'visible');
-      }
+      if (map.getLayer('vehicles-3d-layer')) map.setLayoutProperty('vehicles-3d-layer', 'visibility', is3D ? 'visible' : 'none');
+      if (map.getLayer('vehicles-model')) map.setLayoutProperty('vehicles-model', 'visibility', is3D ? 'none' : 'visible');
     }
     map.easeTo({ pitch: is3D ? 54 : 0, duration: 500 });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dark, is3D]);
 
-  // Sync aerial, fixed RainViewer radar (maxzoom: 7!), and all data layers
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
-    syncAllLayers(map, visibleLayers, layerData, aerial, radarFramePath, currentRadarTileRef);
-  }, [visibleLayers, layerData, aerial, radarFramePath]);
+    syncAllLayers(map, visibleLayers, layerData, aerial, dark, fuelKind, radarFramePath, currentRadarTileRef);
+  }, [visibleLayers, layerData, aerial, dark, fuelKind, radarFramePath]);
 
-  // Smooth smart camera framing when user picks a focused topic
   useEffect(() => {
     const map = mapRef.current;
     if (!map || focusSeq === 0 || !activeLayer) return;
     const preset = LAYER_CAMERA_FOCUS[activeLayer];
-    if (preset) {
-      map.easeTo({ center: preset.center, zoom: preset.zoom, duration: 650 });
-    }
+    if (preset) map.easeTo({ center: preset.center, zoom: preset.zoom, duration: 600 });
   }, [focusSeq, activeLayer]);
 
-  // Render FULL vehicle route + perpendicular stop ticks in exact line color
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !readyRef.current) return;
@@ -726,24 +593,13 @@ export function MapStage({
       if (selectedTrip && selectedTrip.tripId === selected.data.tripId && selectedTrip.coords.length >= 2) {
         routeSrc.setData({
           type: 'FeatureCollection',
-          features: [
-            {
-              type: 'Feature',
-              geometry: { type: 'LineString', coordinates: selectedTrip.coords },
-              properties: { color: selectedTrip.color },
-            },
-          ],
+          features: [{ type: 'Feature', geometry: { type: 'LineString', coordinates: selectedTrip.coords }, properties: { color: selectedTrip.color } }],
         });
-        tickSrc.setData({
-          type: 'FeatureCollection',
-          features: buildStopTickFeatures(selectedTrip),
-        });
+        tickSrc.setData({ type: 'FeatureCollection', features: buildStopTickFeatures(selectedTrip) });
       } else if (vehiclesData) {
-        // Immediate fallback polyline while full trip loads (<120ms)
-        const lines = getTripCorridorCoords(vehiclesData.segments, selected.data.tripId);
         routeSrc.setData({
           type: 'FeatureCollection',
-          features: lines.map((coords) => ({
+          features: getTripCorridorCoords(vehiclesData.segments, selected.data.tripId).map((coords) => ({
             type: 'Feature',
             geometry: { type: 'LineString', coordinates: coords },
             properties: { color: selected.data.color },
@@ -757,19 +613,19 @@ export function MapStage({
     }
   }, [selected, selectedTrip, vehiclesData]);
 
-  // User GPS dot
+  // GPS marker built with pure DOM nodes (no innerHTML)
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !userPos) return;
     if (!userMarkerRef.current) {
       const el = document.createElement('div');
       el.className = 'relative flex h-5 w-5 items-center justify-center';
-      el.innerHTML =
-        '<span class="user-dot-ring absolute inset-0 rounded-full bg-sky-500/45"></span>' +
-        '<span class="relative h-3.5 w-3.5 rounded-full border-2 border-white bg-sky-500 shadow-md"></span>';
-      userMarkerRef.current = new maplibregl.Marker({ element: el })
-        .setLngLat([userPos.lon, userPos.lat])
-        .addTo(map);
+      const ring = document.createElement('span');
+      ring.className = 'user-dot-ring absolute inset-0 rounded-full bg-sky-500/45';
+      const dot = document.createElement('span');
+      dot.className = 'relative h-3.5 w-3.5 rounded-full border-2 border-white bg-sky-500 shadow-md';
+      el.append(ring, dot);
+      userMarkerRef.current = new maplibregl.Marker({ element: el }).setLngLat([userPos.lon, userPos.lat]).addTo(map);
     } else {
       userMarkerRef.current.setLngLat([userPos.lon, userPos.lat]);
     }
@@ -779,10 +635,8 @@ export function MapStage({
     const map = mapRef.current;
     if (!map || !userPos || flyToUserSeq === 0) return;
     if (
-      userPos.lon >= MAX_BOUNDS[0][0] &&
-      userPos.lon <= MAX_BOUNDS[1][0] &&
-      userPos.lat >= MAX_BOUNDS[0][1] &&
-      userPos.lat <= MAX_BOUNDS[1][1]
+      userPos.lon >= MAX_BOUNDS[0][0] && userPos.lon <= MAX_BOUNDS[1][0] &&
+      userPos.lat >= MAX_BOUNDS[0][1] && userPos.lat <= MAX_BOUNDS[1][1]
     ) {
       map.easeTo({ center: [userPos.lon, userPos.lat], zoom: 15.2, duration: 700 });
     }
@@ -791,11 +645,11 @@ export function MapStage({
   return <div ref={containerRef} className="h-full w-full" aria-label="Interaktive Karte Ulm & Neu-Ulm" />;
 }
 
-function parkingIconKey(isLive: boolean, pct: number | null): string {
-  if (!isLive || pct === null) return 'pin-park-slate';
-  if (pct >= 88) return 'pin-park-rose';
-  if (pct >= 68) return 'pin-park-amber';
-  return 'pin-park-green';
+function parkingTone(isLive: boolean, pct: number | null): string {
+  if (!isLive || pct === null) return 'slate';
+  if (pct >= 88) return 'rose';
+  if (pct >= 68) return 'amber';
+  return 'green';
 }
 
 function syncAllLayers(
@@ -803,38 +657,27 @@ function syncAllLayers(
   visibleLayers: Set<LayerId>,
   layerData: Partial<Record<LayerId, LayerResponse>>,
   aerial: boolean,
+  dark: boolean,
+  fuelKind: FuelKind,
   radarFramePath: string | null,
   currentRadarTileRef: React.MutableRefObject<string | null>
 ) {
+  const theme = dark ? 'dark' : 'light';
   for (const lid of ['dop20-by-layer', 'dop20-bw-layer']) {
-    if (map.getLayer(lid)) {
-      map.setLayoutProperty(lid, 'visibility', aerial ? 'visible' : 'none');
-    }
+    if (map.getLayer(lid)) map.setLayoutProperty(lid, 'visibility', aerial ? 'visible' : 'none');
   }
 
-  // FIXED RainViewer live radar: strictly maxzoom 7 (free tier cap!) -> clean GPU upscale at any zoom!
+  // RainViewer radar (strictly maxzoom 7 free tier)
   const weather = layerData.weather?.weather;
   const activePath = radarFramePath ?? weather?.radarPath ?? null;
-  const showRadar = visibleLayers.has('weather') && Boolean(weather?.radarHost && activePath);
-  if (showRadar && weather?.radarHost && activePath) {
+  if (visibleLayers.has('weather') && weather?.radarHost && activePath) {
     const tileUrl = `${weather.radarHost}${activePath}/256/{z}/{x}/{y}/2/1_1.png`;
     if (currentRadarTileRef.current !== tileUrl) {
       if (map.getLayer('rain-radar-layer')) map.removeLayer('rain-radar-layer');
       if (map.getSource('rain-radar')) map.removeSource('rain-radar');
-      map.addSource('rain-radar', {
-        type: 'raster',
-        tiles: [tileUrl],
-        tileSize: 256,
-        minzoom: 2,
-        maxzoom: 7,
-      });
+      map.addSource('rain-radar', { type: 'raster', tiles: [tileUrl], tileSize: 256, minzoom: 2, maxzoom: 7 });
       map.addLayer(
-        {
-          id: 'rain-radar-layer',
-          type: 'raster',
-          source: 'rain-radar',
-          paint: { 'raster-opacity': 0.58, 'raster-fade-duration': 150 },
-        },
+        { id: 'rain-radar-layer', type: 'raster', source: 'rain-radar', paint: { 'raster-opacity': 0.58, 'raster-fade-duration': 150 } },
         map.getLayer('vehicles-arrow') ? 'vehicles-arrow' : undefined
       );
       currentRadarTileRef.current = tileUrl;
@@ -861,33 +704,47 @@ function syncAllLayers(
       : []
   );
 
+  // Parking: dynamic Retina auto-sized pill (`park:<tone>:<theme>:<count>`)
   setFc(
     'parking-src',
     visibleLayers.has('parking')
-      ? (layerData.parking?.parking ?? []).map((g) => ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [g.lon, g.lat] },
-          properties: {
-            id: g.id,
-            icon: parkingIconKey(g.isLive, g.occupancyPct),
-            label: g.isLive && g.vacant !== null ? String(g.vacant) : '—',
-          },
-        }))
+      ? (layerData.parking?.parking ?? []).map((g) => {
+          const text = g.isLive && g.vacant !== null ? String(g.vacant) : '—';
+          return {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [g.lon, g.lat] },
+            properties: {
+              id: g.id,
+              icon: `park:${parkingTone(g.isLive, g.occupancyPct)}:${theme}:${text}`,
+              sortKey: g.isLive ? -(g.vacant ?? 0) : 1000,
+            },
+          };
+        })
       : []
   );
 
+  // Fuel: color-coded dynamic Retina price pills for selected fuelKind (e10/e5/diesel)
+  const fuel = layerData.fuel?.fuel;
+  const cheapest =
+    fuelKind === 'diesel' ? fuel?.cheapestDiesel : fuelKind === 'e5' ? fuel?.cheapestE5 : fuel?.cheapestE10;
   setFc(
     'fuel-src',
     visibleLayers.has('fuel')
-      ? (layerData.fuel?.fuel?.stations ?? []).map((s) => ({
-          type: 'Feature',
-          geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-          properties: {
-            id: s.id,
-            icon: 'pin-fuel',
-            label: s.e10 !== null ? `${s.e10.toFixed(2).replace('.', ',')}€` : '',
-          },
-        }))
+      ? (fuel?.stations ?? []).map((s) => {
+          const price = fuelKind === 'diesel' ? s.diesel : fuelKind === 'e5' ? s.e5 : s.e10;
+          const label = !s.isOpen ? 'Zu' : price !== null ? price.toFixed(3).replace('.', ',') : '—';
+          const diffCt = s.isOpen && price !== null && cheapest != null ? Math.round((price - cheapest) * 100) : null;
+          const tier = !s.isOpen ? 'closed' : diffCt !== null && diffCt <= 1 ? 'best' : diffCt !== null && diffCt >= 5 ? 'high' : 'mid';
+          return {
+            type: 'Feature',
+            geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
+            properties: {
+              id: s.id,
+              icon: `fuel:${tier}:${theme}:${label}`,
+              sortKey: !s.isOpen ? 999 : price !== null ? Math.round(price * 1000) : 998,
+            },
+          };
+        })
       : []
   );
 
@@ -911,12 +768,7 @@ function syncAllLayers(
           properties: {
             id: b.id,
             icon: b.kind === 'swu2go' ? 'pin-sharing' : 'pin-bike',
-            label:
-              b.kind === 'counter' && b.latestCount !== null
-                ? `${b.latestCount}`
-                : b.batteryPct !== null
-                  ? `${b.batteryPct}%`
-                  : '',
+            label: b.kind === 'counter' && b.latestCount !== null ? `${b.latestCount}` : b.batteryPct !== null ? `${b.batteryPct}%` : '',
           },
         }))
       : []
@@ -931,12 +783,7 @@ function syncAllLayers(
           properties: {
             id: w.id,
             icon: 'pin-water',
-            label:
-              w.levelCm !== null
-                ? `${w.levelCm} cm`
-                : w.waterTempC !== null
-                  ? `${w.waterTempC}°C`
-                  : w.name,
+            label: w.levelCm !== null ? `${w.levelCm} cm` : w.waterTempC !== null ? `${String(w.waterTempC).replace('.', ',')} °C` : w.name,
           },
         }))
       : []
@@ -951,12 +798,7 @@ function syncAllLayers(
           properties: {
             id: a.id,
             icon: a.kind === 'radiation' ? 'pin-odl' : 'pin-air',
-            label:
-              a.radiationUsv !== null
-                ? `${a.radiationUsv.toFixed(2)} µSv`
-                : a.pm25 !== null
-                  ? `PM ${Math.round(a.pm25)}`
-                  : '',
+            label: a.radiationUsv !== null ? `${a.radiationUsv.toFixed(2).replace('.', ',')} µSv` : a.pm25 !== null ? `PM ${Math.round(a.pm25)}` : '',
           },
         }))
       : []
@@ -976,21 +818,15 @@ function syncAllLayers(
   const rw = visibleLayers.has('roadworks') ? (layerData.roadworks?.roadworks ?? []) : [];
   setFc(
     'rw-lines',
-    rw
-      .filter((r) => r.coords && r.coords.length >= 2)
-      .map((r) => ({
-        type: 'Feature',
-        geometry: { type: 'LineString', coordinates: r.coords! },
-        properties: { id: r.id, severity: r.severity },
-      }))
+    rw.filter((r) => r.coords && r.coords.length >= 2).map((r) => ({
+      type: 'Feature',
+      geometry: { type: 'LineString', coordinates: r.coords! },
+      properties: { id: r.id, severity: r.severity },
+    }))
   );
   setFc(
     'rw-pts',
-    rw.map((r) => ({
-      type: 'Feature',
-      geometry: { type: 'Point', coordinates: [r.lon, r.lat] },
-      properties: { id: r.id, severity: r.severity },
-    }))
+    rw.map((r) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lon, r.lat] }, properties: { id: r.id, severity: r.severity } }))
   );
 
   setFc(
@@ -999,11 +835,7 @@ function syncAllLayers(
       ? (layerData.iot?.iot?.nodes ?? []).map((n) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [n.lon, n.lat] },
-          properties: {
-            id: n.id,
-            icon: 'pin-iot',
-            label: n.value !== null ? `${Math.round(n.value)} ${n.unit}`.trim() : '',
-          },
+          properties: { id: n.id, icon: 'pin-iot', label: n.value !== null ? `${Math.round(n.value)} ${n.unit}`.trim() : '' },
         }))
       : []
   );

@@ -258,7 +258,7 @@ export async function fetchFullTripDetail(tripId: string): Promise<FullTripDetai
     } catch {
       return null;
     }
-  });
+  }, false);
 }
 
 /** Derive legal, real-time street traffic corridors across Ulm & Neu-Ulm from live bus arterial delays. */

@@ -5,7 +5,11 @@ import { fetchFullTripDetail } from '@/lib/feeds/vehicles';
 export const dynamic = 'force-dynamic';
 
 const QuerySchema = z.object({
-  tripId: z.string().min(3).max(200),
+  tripId: z
+    .string()
+    .min(3)
+    .max(180)
+    .regex(/^[A-Za-z0-9_.:|@+/-]+$/),
 });
 
 export async function GET(req: Request) {

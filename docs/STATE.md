@@ -1,21 +1,17 @@
-# State — Ulm & Neu-Ulm Live Data Hub (v2.1)
+# State — Ulm & Neu-Ulm Live Data Hub (v2.2)
 
-- **Tier:** Tier 2 (Solo-Production, `active/ulm-digital-twin`)
-- **Current Milestone:** v2.1 Models, Full Routes, Weather App, Traffic & Ulm Bikes (Branch `feat/v2-1-models-routes-weather-bikes`, awaiting Preview approval)
-- **Last Updated:** 2026-12-13
+- **Tier:** Tier 2 (Public Solo-Production, `dennisl-de/ulm-digital-twin`)
+- **Current Milestone:** v2.2 Visual Polish, Performance, Security Hardening & Live Fuel Forecast (Branch `feat/v2-2-polish-perf-fuel-forecast`, awaiting Preview approval)
+- **Last Updated:** 2026-12-21
 
 ## Completed
-- **v2.1 Upgrade (`feat/v2-1-models-routes-weather-bikes`):**
-  - **Private Data Moat:** Removed public `Parquet-Archiv` tab and raw `.parquet` / GitHub download links from `/zahlen` and `InfoModal` while adding an interactive `Tank-Timing` advisor tab.
-  - **Full Vehicle Line + Stop Ticks:** Added `/api/live/trip?tripId=...` (Transitous full itinerary, precision-7 polyline + all stops) drawing the complete line from origin to final destination with colored perpendicular stop ticks and a scrollable stop timeline inside `EntityKpiCard`.
-  - **2D Top-Down & 3D GPU Vehicle Models + Modern Icon Overhaul:** Zoom-adaptive vehicles (sleek arrows far out → bespoke 2× retina top-down SWU Elektrobus, Tram, ICE, RE, FlixBus models zoomed in ≥ 13.6) plus zero-dependency GPU-extruded 3D moving vehicles in 3D mode (`fill-extrusion`), modern P-capsule parking pills, custom badges for every layer, and SVG `BrandEmblem` icons (Tesla, Shell, EnBW, SWU, IONITY, Aral, JET, ALDI, Lidl, EWE Go).
-  - **Exclusive Focus + Explore-All Mode & Instant City-Pulse:** Top bar switches cleanly between focused single topics (`ÖPNV`, `Stau`, `Parken`, `Tanken`, `Laden`, `Rad`, `Wetter`, `Wasser`, `Luft`, `Flug`, `Baustellen`, `IoT`) with smart camera framing + auto-clear stale popups, or `Alle` (explore everything around you). City-Pulse prefetches silently for 0-ms open with a hero **Stadt-Stress-Score (0–100)** ring and 4 large-icon KPI tiles (ÖPNV, Parken, Stau, Wetter).
-  - **Fixed Rain Radar + 12h Weather App + Live Traffic + Ulm Bike Counter:** Fixed RainViewer tile cap (`maxzoom: 7`) with multi-frame radar playback + Bright Sky 12h hourly forecast dock; added live urban `Stau` street corridors from real-time bus delays & closures; cracked live Ulm `Blautal Lupferbrücke` bike counter via MobiData BW Eco-Counter v2 alongside Neu-Ulm `Kasernstraße` + live `swu2go` e-fleet with battery % & range.
-- **v2.0 Live on `main` (`9fa4919`):** Clean-slate 2D-first 60-FPS live hub, split lazy APIs, `/zahlen` analytics, and 30-min Collector v2.
+- **v2.2 Upgrade (`feat/v2-2-polish-perf-fuel-forecast`):**
+  - **Live Fuel Tracking + Tank-Timing Forecast:** Configured `TANKERKOENIG_API_KEY` in GitHub Actions Secrets; harvested 29 live Ulm & Neu-Ulm stations into `data/fuel.json` + `data/2026-12/fuel.parquet`; built deterministic Tank-Timing engine in `collector/src/ulm_mining/analytics.py` (E10/E5/Diesel advice, 24h curve, savings per 50 L, cheapest open stations, brand averages; transparent MTS-K baseline auto-upgrading to measured Ulm hourly/weekly model); added interactive E10/E5/Diesel switcher + color-coded price pills (`1,76⁹`) on `/` and full Tank-Timing studio on `/zahlen`.
+  - **Map Visual & Bug Fixes:** Fixed all 11 Ulm parking garage GPS coordinates from `parken-in-ulm.de` (eliminating stacked badges); replaced fixed parking capsule with dynamic 2x Retina auto-sized parking & fuel pills (`map-sprites.ts`); added real German fuel brand emblems (`HEM`, `RAN`, `Esso`, `AVIA`, `bft`, `OMV`, etc.) and fixed wrong EV bolt icon on fuel cards; bound Tailwind v4 `dark:` to `.dark-surface` + styled dark map attribution; fixed `/zahlen` full-width SVG chart aspect ratio and German number formatting.
+  - **Performance & Dead Code Pruning:** Cut ~2,000+ lines across `collector/` and `web/` by deleting unused Stage-2 duplicate modules (`autobahn.py`, `mobility_hubs.py`, `river_gauges.py`, `bikes_climate.py`, `swu_gtfs.py`, `regional.py`), `web/data/regional/`, `probe-live.mjs`, `kilo.json`, and streamlining `MapStage.tsx`, `map-sprites.ts`, `environment.ts`, `mobility.ts`, and `EntityKpiCard.tsx`. Fixed MapStage listener leak on Dark/3D toggle, duplicate 2D+3D vehicles in 3D mode, and switched vehicle animation to a visibility-aware adaptive RAF loop.
+  - **Public-Repo Security Audit & Hardening:** Verified zero leaked keys/PII in code & full git history; upgraded `next` (16.5.3), `zod` (4.6.7), `vitest` (5.1.2) to 0 `npm audit` vulnerabilities; added HTTP security headers & `outputFileTracingIncludes` in `web/next.config.ts`; bounded `withServerCache` (max 256 entries) + strict `/api/live/trip` regex; removed `innerHTML`; redacted Tankerkönig URL keys in `fuel.py`; hardened `.gitignore` & `harvest.yml`; updated public `README.md`.
 
 ## Next
-- User review of Vercel Preview URL on PR (`feat/v2-1-models-routes-weather-bikes` → `main`) and explicit merge approval.
-- Add optional free API keys later in GitHub Actions Secrets + Vercel Env Vars:
-  - `TANKERKOENIG_API_KEY` (live fuel prices + hourly Tank-Timing curve)
-  - `DB_CLIENT_ID` & `DB_API_KEY` (official DB Timetables Ulm Hbf & Neu-Ulm archiving)
-  - `MOBILITHEK_API_KEY` / `MOBILITHEK_BAUSTELLEN_URL` (BayernInfo Neu-Ulm roadworks)
+- User review of Vercel Preview URL on PR (`feat/v2-2-polish-perf-fuel-forecast` → `main`) and explicit merge approval.
+- Optional: add `TANKERKOENIG_API_KEY` in Vercel Project Environment Variables for 90-second live fuel updates (30-min harvested prices from GitHub Actions work automatically without it).
+- Optional: enable Dependabot security updates in GitHub repo settings.
