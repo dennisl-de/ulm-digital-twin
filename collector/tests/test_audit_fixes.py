@@ -136,13 +136,10 @@ def test_append_dedup_parquet_is_atomic_and_archive_rows_uses_utc(tmp_path: Path
     assert pq.read_table(month_dir / "parking.parquet").num_rows == 1
 
 
-def test_fetchers_parse_utc_treats_naive_german_time_as_berlin() -> None:
+def test_fetchers_parse_utc_treats_naive_parking_time_as_utc() -> None:
     fallback = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
-    # Winter (CET, UTC+1)
-    assert _parse_utc("2026-01-15 12:00:00", fallback) == datetime(2026, 1, 15, 11, 0, tzinfo=UTC)
-    # Summer (CEST, UTC+2)
-    assert _parse_utc("2026-07-15 12:00:00", fallback) == datetime(2026, 7, 15, 10, 0, tzinfo=UTC)
-    # Explicit offset preserved
+    assert _parse_utc("2026-01-15 12:00:00", fallback) == datetime(2026, 1, 15, 12, 0, tzinfo=UTC)
+    assert _parse_utc("2026-07-15 12:00:00", fallback) == datetime(2026, 7, 15, 12, 0, tzinfo=UTC)
     assert _parse_utc("2026-07-15T12:00:00+00:00", fallback) == datetime(
         2026, 7, 15, 12, 0, tzinfo=UTC
     )
