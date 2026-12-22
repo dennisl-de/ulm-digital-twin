@@ -243,7 +243,9 @@ export async function fetchParkingLayer(): Promise<LayerResponse> {
         if (f.total_parking_spaces <= 0) continue;
         const id = `ulm-${f.id}`;
         const [fbLon, fbLat] = ULM_GARAGE_COORDS[id] ?? [9.9916, 48.3984];
-        const updMs = f.last_update ? parseBerlinTimestampMs(f.last_update) : NaN;
+        const updMs = f.last_update
+          ? Date.parse(/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(f.last_update.trim()) ? `${f.last_update.trim().replace(' ', 'T')}Z` : f.last_update.trim())
+          : NaN;
         seenNames.add(f.name.trim().toLowerCase());
         liveGarages.push(makeLiveGarage(
           id, f.name, 'ulm', f.lat ?? fbLat, f.lon ?? f.lng ?? fbLon,

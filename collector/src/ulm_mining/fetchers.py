@@ -11,7 +11,7 @@ from typing import Any, Literal
 import httpx
 
 from ulm_mining.models import EnvironmentRecord, HarvestBundle, ParkingRecord, TransitHubRecord
-from ulm_mining.storage import BERLIN, USER_AGENT, safe_float
+from ulm_mining.storage import USER_AGENT, safe_float
 
 logger = logging.getLogger(__name__)
 FETCH_ERRORS = (httpx.HTTPError, ValueError, KeyError, TypeError)
@@ -50,14 +50,12 @@ def _parse_utc(raw: str | None, fallback: datetime) -> datetime:
     text = (raw or "").strip()
     try:
         if len(text) == 19 and text[10] == " ":
-            return (
-                datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=BERLIN).astimezone(UTC)
-            )
+            return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
         if not text:
             return fallback
         parsed = datetime.fromisoformat(text)
         if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=BERLIN)
+            parsed = parsed.replace(tzinfo=UTC)
         return parsed.astimezone(UTC)
     except ValueError:
         return fallback
