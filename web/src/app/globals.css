@@ -1,30 +1,28 @@
 @import "tailwindcss";
-@import "maplibre-gl/dist/maplibre-gl.css";
 
 @custom-variant dark (&:where(.dark-surface, .dark-surface *));
 
 :root {
-  --bg: #f6f8fa;
-  --surface: rgba(255, 255, 255, 0.9);
-  --surface-solid: #ffffff;
+  --bg: #f4f6f9;
+  --surface: rgba(255, 255, 255, 0.96);
+  --surface-soft: rgba(255, 255, 255, 0.92);
   --ink: #0f172a;
-  --muted: #526071;
-  --line: rgba(15, 23, 42, 0.1);
+  --muted: #475569;
+  --line: rgba(15, 23, 42, 0.11);
   --accent: #0f766e;
 }
 
 .dark-surface {
-  --bg: #0b1116;
-  --surface: rgba(15, 23, 32, 0.88);
-  --surface-solid: #111a24;
+  --bg: #0b1117;
+  --surface: rgba(15, 23, 34, 0.96);
+  --surface-soft: rgba(15, 23, 34, 0.92);
   --ink: #f1f5f9;
   --muted: #94a3b8;
-  --line: rgba(241, 245, 249, 0.13);
+  --line: rgba(241, 245, 249, 0.14);
   --accent: #14b8a6;
 }
 
-html,
-body {
+html, body {
   margin: 0;
   padding: 0;
   height: 100%;
@@ -35,58 +33,36 @@ body {
   text-rendering: optimizeLegibility;
 }
 
-.tabular {
-  font-variant-numeric: tabular-nums;
-}
+.tabular { font-variant-numeric: tabular-nums; }
 
 .glass-panel {
   background: var(--surface);
   color: var(--ink);
   border: 1px solid var(--line);
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  box-shadow: 0 10px 30px -12px rgba(15, 23, 42, 0.2), 0 1px 2px rgba(15, 23, 42, 0.06);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.22), 0 1px 3px rgba(15, 23, 42, 0.08);
 }
 
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+.scroll-fade-x {
+  -webkit-mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent 100%);
+  mask-image: linear-gradient(to right, black 0, black calc(100% - 28px), transparent 100%);
 }
 
-.maplibregl-ctrl-attrib {
-  font-size: 10px !important;
-  opacity: 0.78;
-}
-
+.maplibregl-ctrl-attrib { font-size: 10px !important; opacity: 0.8; }
 .dark-surface .maplibregl-ctrl-attrib {
-  background: rgba(15, 23, 32, 0.82) !important;
+  background: rgba(15, 23, 34, 0.9) !important;
   color: #cbd5e1 !important;
-  border: 1px solid rgba(241, 245, 249, 0.12);
+  border: 1px solid rgba(241, 245, 249, 0.14);
 }
-
-.dark-surface .maplibregl-ctrl-attrib a {
-  color: #94a3b8 !important;
-}
-
-.dark-surface .maplibregl-ctrl-attrib-button {
-  filter: invert(1) opacity(0.8);
-}
+.dark-surface .maplibregl-ctrl-attrib a { color: #94a3b8 !important; }
+.dark-surface .maplibregl-ctrl-attrib-button { filter: invert(1) opacity(0.85); }
 
 @keyframes userPulse {
-  0% {
-    transform: scale(1);
-    opacity: 0.6;
-  }
-  70%,
-  100% {
-    transform: scale(2.6);
-    opacity: 0;
-  }
+  0% { transform: scale(1); opacity: 0.65; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
 }
-
-.user-dot-ring {
-  animation: userPulse 2.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
-}
+.user-dot-ring { animation: userPulse 2.2s cubic-bezier(0.2, 0.6, 0.3, 1) infinite; }

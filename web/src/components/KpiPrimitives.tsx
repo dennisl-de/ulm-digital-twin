@@ -1,5 +1,42 @@
 'use client';
 
+import { useCallback, useEffect, useState } from 'react';
+
+const THEME_KEY = 'ulm-theme';
+
+export const fmtDe = (val: number, decimals = 0): string =>
+  val.toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+
+export function FuelSup({ val, className = '' }: { val: number | null | undefined; className?: string }) {
+  if (val == null) return <span>—</span>;
+  const s = val.toFixed(3).replace('.', ',');
+  return (
+    <span className={`tabular ${className}`}>
+      {s.slice(0, 4)}
+      <sup className="ml-[1px] text-[0.65em] font-bold">{s.slice(4)}</sup> €
+    </span>
+  );
+}
+
+export function usePersistedDark() {
+  const [dark, setDark] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(THEME_KEY) === 'dark') setDark(true);
+    } catch { /* ignore */ }
+    setHydrated(true);
+  }, []);
+  const toggleDark = useCallback(() => {
+    setDark((prev) => {
+      const next = !prev;
+      try { localStorage.setItem(THEME_KEY, next ? 'dark' : 'light'); } catch { /* ignore */ }
+      return next;
+    });
+  }, []);
+  return { dark, hydrated, toggleDark };
+}
+
 interface DonutGaugeProps {
   value: number; // 0..100
   size?: number;
