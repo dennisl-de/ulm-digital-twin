@@ -1,30 +1,17 @@
 {
-  "updated_at_iso": "2026-12-21T22:21:00Z",
+  "updated_at_iso": "2026-12-22T00:54:00Z",
   "status": "live",
   "station_count": 29,
-  "open_count": 15,
+  "open_count": 12,
   "median_e5": 1.839,
   "median_e10": 1.779,
-  "median_diesel": 2.029,
+  "median_diesel": 2.044,
   "cheapest_e5": 1.829,
   "cheapest_e10": 1.769,
   "cheapest_diesel": 1.999,
   "spread_e10_ct": 3,
   "spread_diesel_ct": 9,
   "stations": [
-    {
-      "id": "e51f1110-7dc1-4f40-bd64-1495229268af",
-      "name": "RAN Station",
-      "brand": "RAN",
-      "street": "Heidenheimer Str. 77",
-      "place": "Ulm",
-      "lat": 48.4116,
-      "lon": 10.0055,
-      "is_open": true,
-      "e5": 1.829,
-      "e10": 1.769,
-      "diesel": 1.999
-    },
     {
       "id": "2ff08f41-6790-4e3e-996c-156d2d6b1e88",
       "name": "RAN Station",
@@ -37,19 +24,6 @@
       "e5": 1.829,
       "e10": 1.769,
       "diesel": 1.999
-    },
-    {
-      "id": "cd8ba6a6-737b-1ee4-8b93-5b23e811189e",
-      "name": "JET DORNSTADT LERCHENBERGSTR. 7",
-      "brand": "JET",
-      "street": "LERCHENBERGSTR. 7",
-      "place": "DORNSTADT",
-      "lat": 48.46587,
-      "lon": 9.94748,
-      "is_open": true,
-      "e5": 1.829,
-      "e10": 1.769,
-      "diesel": 2.009
     },
     {
       "id": "84db67bd-0766-4099-b1cd-0084f7ab936e",
@@ -156,19 +130,6 @@
       "diesel": 2.009
     },
     {
-      "id": "105307c4-8562-45e4-9cc2-a04ef4a19400",
-      "name": "Aral Tankstelle",
-      "brand": "ARAL",
-      "street": "Karlstraße 77",
-      "place": "Ulm",
-      "lat": 48.4064,
-      "lon": 9.99626,
-      "is_open": true,
-      "e5": 1.849,
-      "e10": 1.789,
-      "diesel": 2.029
-    },
-    {
       "id": "6536b656-e579-4a10-af7c-751cb7db4def",
       "name": "Aral Tankstelle",
       "brand": "ARAL",
@@ -247,6 +208,32 @@
       "diesel": 1.999
     },
     {
+      "id": "e51f1110-7dc1-4f40-bd64-1495229268af",
+      "name": "RAN Station",
+      "brand": "RAN",
+      "street": "Heidenheimer Str. 77",
+      "place": "Ulm",
+      "lat": 48.4116,
+      "lon": 10.0055,
+      "is_open": false,
+      "e5": 1.829,
+      "e10": 1.769,
+      "diesel": 1.999
+    },
+    {
+      "id": "cd8ba6a6-737b-1ee4-8b93-5b23e811189e",
+      "name": "JET DORNSTADT LERCHENBERGSTR. 7",
+      "brand": "JET",
+      "street": "LERCHENBERGSTR. 7",
+      "place": "DORNSTADT",
+      "lat": 48.46587,
+      "lon": 9.94748,
+      "is_open": false,
+      "e5": 1.829,
+      "e10": 1.769,
+      "diesel": 2.009
+    },
+    {
       "id": "2bd81d86-0f81-4209-8a96-c93b2cb89e86",
       "name": "PIN Service-Station",
       "brand": "PIN Service-Station",
@@ -323,6 +310,19 @@
       "e5": null,
       "e10": 1.779,
       "diesel": 2.069
+    },
+    {
+      "id": "105307c4-8562-45e4-9cc2-a04ef4a19400",
+      "name": "Aral Tankstelle",
+      "brand": "ARAL",
+      "street": "Karlstraße 77",
+      "place": "Ulm",
+      "lat": 48.4064,
+      "lon": 9.99626,
+      "is_open": false,
+      "e5": 1.849,
+      "e10": 1.789,
+      "diesel": 2.029
     },
     {
       "id": "9ba46057-2729-4dfc-9e62-22a65083a9da",
