@@ -9,11 +9,28 @@ from urllib.parse import urljoin, urlsplit
 
 from pydantic import AwareDatetime, BaseModel
 
-from ulm_mining.regional_snapshot import detail_client
-from ulm_mining.stage2_storage import write_snapshot
+from ulm_mining.storage import detail_client, safe_float, write_snapshot
 
 URL = "https://www.hnd.bayern.de/pegel/tabellen"
 STATIONS = {"Neu-Ulm": "Donau", "Wiblingen": "Iller", "Ulm": "Blau"}
+_MISSING_CELLS = {"", "-", "--", "---", "k.a.", "k.a", "n/a"}
+
+
+def _parse_int_cell(raw: str) -> int | None:
+    cleaned = raw.replace(" ", "").replace(".", "").strip()
+    if cleaned.lower() in _MISSING_CELLS:
+        return None
+    try:
+        return int(cleaned)
+    except ValueError:
+        return None
+
+
+def _parse_float_cell(raw: str) -> float | None:
+    cleaned = raw.replace(" ", "").strip()
+    if cleaned.lower() in _MISSING_CELLS:
+        return None
+    return safe_float(cleaned.replace(".", "").replace(",", ".") if "," in cleaned else cleaned)
 
 
 class Gauge(BaseModel):
@@ -58,22 +75,27 @@ class GaugeTable(HTMLParser):
             self.cell = None
         elif tag == "tr" and self.cells is not None:
             cells, self.cells = self.cells, None
-            if len(cells) < 6 or STATIONS.get(cells[0]) != cells[1]:
-                return
             url = urlsplit(urljoin(URL, self.href))
             station = re.search(r"-(\d+)(?:/|$)", url.path)
-            if not station or url.scheme != "https" or url.netloc != "www.hnd.bayern.de":
+            if (
+                len(cells) < 6
+                or STATIONS.get(cells[0]) != cells[1]
+                or not station
+                or url.scheme != "https"
+                or url.netloc != "www.hnd.bayern.de"
+            ):
                 return
-            level = cells[3].replace(" ", "").replace(".", "")
-            discharge = cells[5].replace(" ", "")
-            if "," in discharge:
-                discharge = discharge.replace(".", "").replace(",", ".")
-            self.gauges.append(Gauge(
-                id=station[1], name=cells[0], water=cells[1], measuredAtText=cells[2],
-                waterLevelCm=int(level) if level not in {"", "---"} else None,
-                dischargeM3s=float(discharge) if discharge not in {"", "---"} else None,
-                stationUrl=url.geturl(),
-            ))
+            self.gauges.append(
+                Gauge(
+                    id=station[1],
+                    name=cells[0],
+                    water=cells[1],
+                    measuredAtText=cells[2],
+                    waterLevelCm=_parse_int_cell(cells[3]),
+                    dischargeM3s=_parse_float_cell(cells[5]),
+                    stationUrl=url.geturl(),
+                )
+            )
 
 
 def parse_gauges(html: str) -> list[Gauge]:

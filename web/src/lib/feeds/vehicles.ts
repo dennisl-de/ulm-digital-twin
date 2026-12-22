@@ -1,9 +1,11 @@
 import { z } from 'zod';
-import { withServerCache } from '@/lib/cache';
+import { fetchJson, withServerCache } from '@/lib/cache';
+import { cleanLineLabel } from '@/lib/transit/interpolate';
 import { decodePolyline, simplifyCoords } from '@/lib/transit/polyline';
 import type {
   FullTripDetail,
   LiveVehiclesResponse,
+  StressDriver,
   TrafficCorridorItem,
   TripStopPoint,
   VehicleMode,
@@ -22,57 +24,73 @@ const TransitousTripSchema = z.object({
   routeColor: z.string().nullable().optional(),
   from: z.object({ name: z.string(), lat: z.number(), lon: z.number() }),
   to: z.object({ name: z.string(), lat: z.number(), lon: z.number() }),
-  trips: z
-    .array(
-      z.object({
-        tripId: z.string(),
-        routeShortName: z.string().optional().default(''),
-      })
-    )
-    .min(1),
+  trips: z.array(z.object({ tripId: z.string(), routeShortName: z.string().optional().default('') })).min(1),
+});
+
+const FullTripStopSchema = z.object({
+  name: z.string(), lat: z.number(), lon: z.number(),
+  arrival: z.string().optional(), departure: z.string().optional(),
+  scheduledArrival: z.string().optional(), scheduledDeparture: z.string().optional(),
+});
+
+const FullTripResponseSchema = z.object({
+  legs: z.array(z.object({
+    mode: z.string().default('BUS'),
+    routeShortName: z.string().optional().default(''),
+    routeColor: z.string().nullable().optional(),
+    headsign: z.string().optional().default(''),
+    from: FullTripStopSchema,
+    to: FullTripStopSchema,
+    intermediateStops: z.array(FullTripStopSchema).optional().default([]),
+    legGeometry: z.object({ points: z.string().default(''), precision: z.number().optional().default(7) }).optional(),
+  })).min(1),
+});
+
+const SwuDepSchema = z.object({
+  StopPassage: z.object({ DepartureData: z.array(z.object({ DepartureDeviation: z.number() })).default([]) }),
 });
 
 const MODE_MAP: Record<string, VehicleMode> = {
-  TRAM: 'tram',
-  BUS: 'bus',
-  REGIONAL_RAIL: 'regional_rail',
-  REGIONAL_FAST_RAIL: 'regional_rail',
-  SUBURBAN: 'regional_rail',
-  RAIL: 'regional_rail',
-  HIGHSPEED_RAIL: 'highspeed_rail',
-  LONG_DISTANCE: 'highspeed_rail',
-  COACH: 'coach',
+  TRAM: 'tram', BUS: 'bus', REGIONAL_RAIL: 'regional_rail', REGIONAL_FAST_RAIL: 'regional_rail',
+  SUBURBAN: 'regional_rail', RAIL: 'regional_rail', HIGHSPEED_RAIL: 'highspeed_rail',
+  LONG_DISTANCE: 'highspeed_rail', COACH: 'coach',
 };
 
 const MODE_COLORS: Record<VehicleMode, string> = {
-  tram: '#059669',
-  bus: '#2563eb',
-  regional_rail: '#dc2626',
-  highspeed_rail: '#991b1b',
-  coach: '#65a30d',
+  tram: '#059669', bus: '#2563eb', regional_rail: '#dc2626', highspeed_rail: '#991b1b', coach: '#65a30d',
 };
 
-function normalizeColor(raw: string | null | undefined, mode: VehicleMode): string {
-  if (!raw) return MODE_COLORS[mode];
-  const hex = raw.replace(/^#/, '').trim();
-  if (/^[0-9a-fA-F]{6}$/.test(hex)) return `#${hex.toLowerCase()}`;
-  return MODE_COLORS[mode];
-}
+const SWU_PULSE_HUBS = [1008, 1350, 1002, 1010, 1700, 1743];
+
+const normalizeColor = (raw: string | null | undefined, mode: VehicleMode): string => {
+  const hex = raw?.replace(/^#/, '').trim() ?? '';
+  return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex.toLowerCase()}` : MODE_COLORS[mode];
+};
+
+const emptyCounts = (): Record<VehicleMode, number> => ({
+  tram: 0, bus: 0, regional_rail: 0, highspeed_rail: 0, coach: 0,
+});
+
+const driverTone = (pts: number, max: number): string => {
+  const ratio = max > 0 ? pts / max : 0;
+  return ratio >= 0.7 ? '#e11d48' : ratio >= 0.35 ? '#d97706' : '#059669';
+};
+
+export {
+  classifyDelay,
+  cleanLineLabel,
+  extractActiveStops,
+  shortStopName,
+} from '@/lib/transit/interpolate';
 
 export function parseTransitousTrips(rawItems: unknown[], nowMs: number): LiveVehiclesResponse {
-  const counts: Record<VehicleMode, number> = {
-    tram: 0,
-    bus: 0,
-    regional_rail: 0,
-    highspeed_rail: 0,
-    coach: 0,
-  };
+  const counts = emptyCounts();
   const segments: VehicleSegment[] = [];
   const seenTripsByMode = new Set<string>();
   let rtCount = 0;
 
-  for (let i = 0; i < rawItems.length; i++) {
-    const parsed = TransitousTripSchema.safeParse(rawItems[i]);
+  for (const raw of rawItems) {
+    const parsed = TransitousTripSchema.safeParse(raw);
     if (!parsed.success) continue;
     const item = parsed.data;
     const mode = MODE_MAP[item.mode];
@@ -84,18 +102,14 @@ export function parseTransitousTrips(rawItems: unknown[], nowMs: number): LiveVe
 
     const schedMs = item.scheduledDeparture ? Date.parse(item.scheduledDeparture) : depMs;
     const delaySec = Number.isFinite(schedMs) ? Math.max(0, Math.round((depMs - schedMs) / 1000)) : 0;
-
     const decoded = item.polyline ? decodePolyline(item.polyline, 5) : [];
-    const coords =
+    const coords: [number, number][] =
       decoded.length >= 2
         ? simplifyCoords(decoded, mode === 'highspeed_rail' || mode === 'regional_rail' ? 65 : 28)
-        : ([
-            [item.from.lon, item.from.lat],
-            [item.to.lon, item.to.lat],
-          ] as [number, number][]);
+        : [[item.from.lon, item.from.lat], [item.to.lon, item.to.lat]];
 
     const t0 = item.trips[0];
-    const line = (t0.routeShortName || mode.toUpperCase()).trim().slice(0, 14);
+    const line = (cleanLineLabel(t0.routeShortName) || mode.toUpperCase()).slice(0, 14);
     const tripKey = `${mode}:${t0.tripId}`;
     if (!seenTripsByMode.has(tripKey)) {
       seenTripsByMode.add(tripKey);
@@ -104,18 +118,10 @@ export function parseTransitousTrips(rawItems: unknown[], nowMs: number): LiveVe
     if (item.realTime) rtCount += 1;
 
     segments.push({
-      id: `${t0.tripId}:${depMs}`,
-      tripId: t0.tripId,
-      mode,
-      line,
+      id: `${t0.tripId}:${depMs}`, tripId: t0.tripId, mode, line,
       color: normalizeColor(item.routeColor, mode),
-      fromName: item.from.name,
-      toName: item.to.name,
-      depMs,
-      arrMs,
-      delaySec,
-      realTime: item.realTime,
-      coords,
+      fromName: item.from.name, toName: item.to.name,
+      depMs, arrMs, delaySec, realTime: item.realTime, coords,
     });
   }
 
@@ -133,139 +139,69 @@ export function parseTransitousTrips(rawItems: unknown[], nowMs: number): LiveVe
 export async function fetchLiveVehicles(): Promise<LiveVehiclesResponse> {
   return withServerCache('live-vehicles-v2', 20_000, async () => {
     const nowMs = Date.now();
-    const startIso = new Date(nowMs - 60_000).toISOString();
-    const endIso = new Date(nowMs + 8 * 60_000).toISOString();
-    const url =
-      `https://api.transitous.org/api/v1/map/trips` +
-      `?min=48.48,9.86&max=48.32,10.12` +
-      `&startTime=${encodeURIComponent(startIso)}` +
-      `&endTime=${encodeURIComponent(endIso)}` +
-      `&zoom=14`;
-
-    try {
-      const res = await fetch(url, {
-        headers: { 'User-Agent': UA, Accept: 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(8_000),
-      });
-      if (!res.ok) throw new Error(`Transitous HTTP ${res.status}`);
-      const json = (await res.json()) as unknown;
-      if (!Array.isArray(json)) throw new Error('Invalid Transitous array');
-      return parseTransitousTrips(json, nowMs);
-    } catch {
-      return {
-        updatedAtIso: new Date(nowMs).toISOString(),
-        source: 'swu-fallback',
-        windowStartMs: nowMs - 60_000,
-        windowEndMs: nowMs + 8 * 60_000,
-        realTimeRatio: 0,
-        counts: { tram: 0, bus: 0, regional_rail: 0, highspeed_rail: 0, coach: 0 },
-        segments: [],
-      };
-    }
-  });
+    const startIso = encodeURIComponent(new Date(nowMs - 60_000).toISOString());
+    const endIso = encodeURIComponent(new Date(nowMs + 8 * 60_000).toISOString());
+    const url = `https://api.transitous.org/api/v1/map/trips?min=48.48,9.86&max=48.32,10.12&startTime=${startIso}&endTime=${endIso}&zoom=14`;
+    const json = await fetchJson<unknown>(url, 8_000, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    if (Array.isArray(json)) return parseTransitousTrips(json, nowMs);
+    return {
+      updatedAtIso: new Date(nowMs).toISOString(),
+      source: 'swu-fallback',
+      windowStartMs: nowMs - 60_000,
+      windowEndMs: nowMs + 8 * 60_000,
+      realTimeRatio: 0,
+      counts: emptyCounts(),
+      segments: [],
+    };
+  }, true, (v) => v.source === 'transitous');
 }
-
-const FullTripStopSchema = z.object({
-  name: z.string(),
-  lat: z.number(),
-  lon: z.number(),
-  arrival: z.string().optional(),
-  departure: z.string().optional(),
-  scheduledArrival: z.string().optional(),
-  scheduledDeparture: z.string().optional(),
-});
-
-const FullTripResponseSchema = z.object({
-  legs: z
-    .array(
-      z.object({
-        mode: z.string().default('BUS'),
-        routeShortName: z.string().optional().default(''),
-        routeColor: z.string().nullable().optional(),
-        headsign: z.string().optional().default(''),
-        from: FullTripStopSchema,
-        to: FullTripStopSchema,
-        intermediateStops: z.array(FullTripStopSchema).optional().default([]),
-        legGeometry: z
-          .object({
-            points: z.string().default(''),
-            precision: z.number().optional().default(7),
-          })
-          .optional(),
-      })
-    )
-    .min(1),
-});
 
 /** Fetch complete line route (all stops + full polyline + real final destination) for a clicked tripId. */
 export async function fetchFullTripDetail(tripId: string): Promise<FullTripDetail | null> {
   return withServerCache(`trip-detail:${tripId}`, 45_000, async () => {
-    try {
-      const url = `https://api.transitous.org/api/v1/trip?tripId=${encodeURIComponent(tripId)}`;
-      const res = await fetch(url, {
-        headers: { 'User-Agent': UA, Accept: 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(7_000),
-      });
-      if (!res.ok) return null;
-      const parsed = FullTripResponseSchema.safeParse(await res.json());
-      if (!parsed.success) return null;
-      const leg = parsed.data.legs[0];
-      const mode = MODE_MAP[leg.mode] ?? 'bus';
-      const color = normalizeColor(leg.routeColor, mode);
-      const nowMs = Date.now();
+    const url = `https://api.transitous.org/api/v1/trip?tripId=${encodeURIComponent(tripId)}`;
+    const json = await fetchJson<unknown>(url, 7_000, { headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    const parsed = FullTripResponseSchema.safeParse(json);
+    if (!parsed.success) return null;
 
-      const allRawStops = [leg.from, ...leg.intermediateStops, leg.to];
-      const stops: TripStopPoint[] = allRawStops.map((s) => {
-        const actual = s.departure ?? s.arrival ?? null;
-        const sched = s.scheduledDeparture ?? s.scheduledArrival ?? actual;
-        const aMs = actual ? Date.parse(actual) : NaN;
-        const sMs = sched ? Date.parse(sched) : aMs;
-        const delaySec =
-          Number.isFinite(aMs) && Number.isFinite(sMs)
-            ? Math.max(0, Math.round((aMs - sMs) / 1000))
-            : 0;
-        return {
-          name: s.name,
-          lat: s.lat,
-          lon: s.lon,
-          timeIso: actual,
-          delaySec,
-          passed: Number.isFinite(aMs) ? aMs <= nowMs : false,
-        };
-      });
-
-      const decoded = leg.legGeometry?.points
-        ? decodePolyline(leg.legGeometry.points, leg.legGeometry.precision ?? 7)
-        : [];
-      const coords =
-        decoded.length >= 2
-          ? simplifyCoords(decoded, 240)
-          : stops.map((s) => [s.lon, s.lat] as [number, number]);
-
+    const leg = parsed.data.legs[0];
+    const mode = MODE_MAP[leg.mode] ?? 'bus';
+    const nowMs = Date.now();
+    let nextMarked = false;
+    const stops: TripStopPoint[] = [leg.from, ...leg.intermediateStops, leg.to].map((s) => {
+      const actual = s.departure ?? s.arrival ?? null;
+      const sched = s.scheduledDeparture ?? s.scheduledArrival ?? actual;
+      const aMs = actual ? Date.parse(actual) : NaN;
+      const sMs = sched ? Date.parse(sched) : aMs;
+      const passed = Number.isFinite(aMs) ? aMs <= nowMs : false;
+      const isNext = !passed && !nextMarked;
+      if (isNext) nextMarked = true;
       return {
-        tripId,
-        line: (leg.routeShortName || mode.toUpperCase()).trim(),
-        mode,
-        color,
-        headsign: leg.headsign || leg.to.name,
-        originName: leg.from.name,
-        destinationName: leg.to.name,
-        coords,
-        stops,
+        name: s.name, lat: s.lat, lon: s.lon, timeIso: actual,
+        delaySec: Number.isFinite(aMs) && Number.isFinite(sMs) ? Math.max(0, Math.round((aMs - sMs) / 1000)) : 0,
+        passed, isNext,
       };
-    } catch {
-      return null;
-    }
+    });
+
+    const decoded = leg.legGeometry?.points ? decodePolyline(leg.legGeometry.points, leg.legGeometry.precision ?? 7) : [];
+    const coords = decoded.length >= 2 ? simplifyCoords(decoded, 240) : stops.map((s) => [s.lon, s.lat] as [number, number]);
+    return {
+      tripId,
+      line: cleanLineLabel(leg.routeShortName) || mode.toUpperCase(),
+      mode,
+      color: normalizeColor(leg.routeColor, mode),
+      headsign: leg.headsign || leg.to.name,
+      originName: leg.from.name,
+      destinationName: leg.to.name,
+      coords,
+      stops,
+    };
   }, false);
 }
 
 /** Derive legal, real-time street traffic corridors across Ulm & Neu-Ulm from live bus arterial delays. */
 export function buildBusTrafficCorridors(vehicles: LiveVehiclesResponse): {
-  state: 'frei' | 'zaeh' | 'stau';
-  busAvgDelaySec: number;
-  corridors: TrafficCorridorItem[];
+  state: 'frei' | 'zaeh' | 'stau'; busAvgDelaySec: number; corridors: TrafficCorridorItem[];
 } {
   const byCorridor = new Map<string, { label: string; delays: number[]; coords: [number, number][] }>();
   const allBusDelays: number[] = [];
@@ -275,103 +211,76 @@ export function buildBusTrafficCorridors(vehicles: LiveVehiclesResponse): {
     allBusDelays.push(seg.delaySec);
     const key = `${seg.fromName}→${seg.toName}`;
     const existing = byCorridor.get(key);
-    if (existing) {
-      existing.delays.push(seg.delaySec);
-    } else {
-      byCorridor.set(key, {
-        label: `${seg.fromName} → ${seg.toName}`,
-        delays: [seg.delaySec],
-        coords: seg.coords,
-      });
-    }
+    if (existing) existing.delays.push(seg.delaySec);
+    else byCorridor.set(key, { label: `${seg.fromName} → ${seg.toName}`, delays: [seg.delaySec], coords: seg.coords });
   }
 
-  const corridors: TrafficCorridorItem[] = [];
-  for (const [key, item] of byCorridor.entries()) {
+  const order = { free: 0, slow: 1, jam: 2 };
+  const corridors: TrafficCorridorItem[] = [...byCorridor.entries()].map(([key, item]): TrafficCorridorItem => {
     const avg = Math.round(item.delays.reduce((a, b) => a + b, 0) / item.delays.length);
     const mid = item.coords[Math.floor(item.coords.length / 2)];
-    const severity = avg >= 210 ? 'jam' : avg >= 90 ? 'slow' : 'free';
-    corridors.push({
-      id: `bus-${key}`,
-      label: item.label,
-      severity,
-      delaySec: avg,
-      source: 'bus-radar',
-      lon: mid[0],
-      lat: mid[1],
-      coords: item.coords,
-    });
-  }
+    const severity: TrafficCorridorItem['severity'] = avg >= 210 ? 'jam' : avg >= 90 ? 'slow' : 'free';
+    return {
+      id: `bus-${key}`, label: item.label, severity, delaySec: avg,
+      source: 'bus-radar', lon: mid[0], lat: mid[1], coords: item.coords,
+    };
+  }).sort((a, b) => order[a.severity] - order[b.severity]);
 
-  // Sort jammed/slow on top so red/amber render clearly over green
-  const order = { free: 0, slow: 1, jam: 2 };
-  corridors.sort((a, b) => order[a.severity] - order[b.severity]);
-
-  const busAvgDelaySec =
-    allBusDelays.length > 0
-      ? Math.round(allBusDelays.reduce((a, b) => a + b, 0) / allBusDelays.length)
-      : 0;
-  const state = busAvgDelaySec >= 180 ? 'stau' : busAvgDelaySec >= 80 ? 'zaeh' : 'frei';
-  return { state, busAvgDelaySec, corridors };
+  const busAvgDelaySec = allBusDelays.length > 0
+    ? Math.round(allBusDelays.reduce((a, b) => a + b, 0) / allBusDelays.length)
+    : 0;
+  return {
+    state: busAvgDelaySec >= 180 ? 'stau' : busAvgDelaySec >= 80 ? 'zaeh' : 'frei',
+    busAvgDelaySec,
+    corridors,
+  };
 }
 
-const SWU_PULSE_HUBS = [1008, 1350, 1002, 1010, 1700, 1743];
-
-const SwuDepSchema = z.object({
-  StopPassage: z.object({
-    DepartureData: z.array(z.object({ DepartureDeviation: z.number() })).default([]),
-  }),
-});
-
 export async function fetchSwuPulse(): Promise<{
-  punctualPct: number | null;
-  avgDelaySec: number | null;
-  sampleCount: number;
+  punctualPct: number | null; avgDelaySec: number | null; sampleCount: number;
 }> {
   return withServerCache('swu-pulse-v2', 45_000, async () => {
     const results = await Promise.all(
       SWU_PULSE_HUBS.map(async (stop) => {
-        try {
-          const res = await fetch(
-            `https://api.swu.de/mobility/v1/stop/passage/Departures?StopNumber=${stop}&Limit=10`,
-            { headers: { Accept: 'application/json' }, cache: 'no-store', signal: AbortSignal.timeout(3500) }
-          );
-          if (!res.ok) return [];
-          const parsed = SwuDepSchema.safeParse(await res.json());
-          return parsed.success
-            ? parsed.data.StopPassage.DepartureData.map((d) => Math.max(0, d.DepartureDeviation))
-            : [];
-        } catch {
-          return [];
-        }
+        const json = await fetchJson<unknown>(
+          `https://api.swu.de/mobility/v1/stop/passage/Departures?StopNumber=${stop}&Limit=10`,
+          3500,
+          { headers: { Accept: 'application/json' } }
+        );
+        const parsed = SwuDepSchema.safeParse(json);
+        return parsed.success ? parsed.data.StopPassage.DepartureData.map((d) => Math.max(0, d.DepartureDeviation)) : [];
       })
     );
     const delays = results.flat();
     if (delays.length === 0) return { punctualPct: null, avgDelaySec: null, sampleCount: 0 };
     const punctual = delays.filter((d) => d <= 120).length;
-    const avg = delays.reduce((a, b) => a + b, 0) / delays.length;
     return {
       punctualPct: Math.round((100 * punctual) / delays.length),
-      avgDelaySec: Math.round(avg),
+      avgDelaySec: Math.round(delays.reduce((a, b) => a + b, 0) / delays.length),
       sampleCount: delays.length,
     };
-  });
+  }, true, (v) => v.sampleCount > 0);
 }
 
-/** Pure City Stress / Activity Score (0..100) from real Ulm/Neu-Ulm live signals. */
+/** Pure City Stress / Activity Score (0..100) with transparent driver breakdown summing to 100. */
 export function computeCityStressScore(input: {
   parkingOccupancyPct: number;
   busAvgDelaySec: number;
   roadworksCount: number;
   ninaCount: number;
   rainProbPct: number | null;
-}): { score: number; label: 'Entspannt' | 'Lebhaft' | 'Voll' | 'Stau' } {
-  const parkPart = Math.min(40, (input.parkingOccupancyPct / 100) * 40);
-  const trafficPart = Math.min(38, (input.busAvgDelaySec / 240) * 38);
-  const rwPart = Math.min(12, input.roadworksCount * 0.4);
-  const wxPart = input.rainProbPct !== null && input.rainProbPct >= 50 ? 6 : 0;
-  const ninaPart = input.ninaCount > 0 ? 10 : 0;
-  const score = Math.max(0, Math.min(100, Math.round(parkPart + trafficPart + rwPart + wxPart + ninaPart)));
+}): { score: number; label: 'Entspannt' | 'Lebhaft' | 'Voll' | 'Stau'; drivers: StressDriver[] } {
+  const parkPts = Math.round(Math.min(40, Math.max(0, (input.parkingOccupancyPct / 100) * 40)));
+  const trafficPts = Math.round(Math.min(38, Math.max(0, (input.busAvgDelaySec / 240) * 38)));
+  const rwPts = Math.round(Math.min(10, Math.max(0, input.roadworksCount * 0.4)));
+  const alertsPts = Math.min(12, (input.rainProbPct !== null && input.rainProbPct >= 50 ? 4 : 0) + (input.ninaCount > 0 ? 8 : 0));
+  const score = Math.max(0, Math.min(100, parkPts + trafficPts + rwPts + alertsPts));
   const label = score >= 75 ? 'Stau' : score >= 55 ? 'Voll' : score >= 32 ? 'Lebhaft' : 'Entspannt';
-  return { score, label };
+  const drivers: StressDriver[] = [
+    { id: 'parking', label: 'Parken', points: parkPts, maxPoints: 40, tone: driverTone(parkPts, 40) },
+    { id: 'traffic', label: 'Bus-Verkehr', points: trafficPts, maxPoints: 38, tone: driverTone(trafficPts, 38) },
+    { id: 'roadworks', label: 'Baustellen', points: rwPts, maxPoints: 10, tone: driverTone(rwPts, 10) },
+    { id: 'alerts', label: 'Warnungen', points: alertsPts, maxPoints: 12, tone: driverTone(alertsPts, 12) },
+  ];
+  return { score, label, drivers };
 }

@@ -29,17 +29,25 @@ def test_hnd_exact_names_and_table_columns():
 
 
 def test_chargers_aggregate_status_and_power_inside_bbox():
-    inside = Location.model_validate({
-        "id": "inside", "coordinates": {"latitude": 48.33, "longitude": 10.1},
-        "evses": [
-            {"status": "AVAILABLE", "connectors": [{"max_electric_power": 11000}]},
-            {"status": "CHARGING", "connectors": [{"max_electric_power": 22550}]},
-            {"status": "RESERVED"}, {"status": "INOPERATIVE"}, {"status": "STATIC"},
-        ],
-    })
-    outside = Location.model_validate({
-        "id": "outside", "coordinates": {"latitude": 48.32999, "longitude": 10.1},
-    })
+    inside = Location.model_validate(
+        {
+            "id": "inside",
+            "coordinates": {"latitude": 48.33, "longitude": 10.1},
+            "evses": [
+                {"status": "AVAILABLE", "connectors": [{"max_electric_power": 11000}]},
+                {"status": "CHARGING", "connectors": [{"max_electric_power": 22550}]},
+                {"status": "RESERVED"},
+                {"status": "INOPERATIVE"},
+                {"status": "STATIC"},
+            ],
+        }
+    )
+    outside = Location.model_validate(
+        {
+            "id": "outside",
+            "coordinates": {"latitude": 48.32999, "longitude": 10.1},
+        }
+    )
     summary = aggregate_locations([inside, outside], NOW)
     assert summary.totalLocations == 1
     assert (summary.availableEvses, summary.occupiedEvses, summary.totalEvses) == (1, 2, 5)
@@ -50,14 +58,25 @@ def test_chargers_aggregate_status_and_power_inside_bbox():
 def test_sharing_does_not_double_count_docked_vehicles():
     system = {"id": "cars", "name": {"translation": [{"language": "de", "value": "Cars"}]}}
     point = {"lat": 48.4, "lon": 10, "system": system}
-    station = {"id": "station", **point, "name": {"translation": []}, "isRenting": True,
-               "numVehiclesAvailable": 1, "numDocksAvailable": None}
+    station = {
+        "id": "station",
+        **point,
+        "name": {"translation": []},
+        "isRenting": True,
+        "numVehiclesAvailable": 1,
+        "numDocksAvailable": None,
+    }
     car = {"id": "car", **point, "station": {"id": "station"}, "vehicleType": {"formFactor": "CAR"}}
-    payload = {"data": {"stations": [station], "vehicles": [
-        car,
-        {**car, "id": "free", "station": None},
-        {**car, "id": "outside", "lat": 49, "station": None},
-    ]}}
+    payload = {
+        "data": {
+            "stations": [station],
+            "vehicles": [
+                car,
+                {**car, "id": "free", "station": None},
+                {**car, "id": "outside", "lat": 49, "station": None},
+            ],
+        }
+    }
     result = parse_sharing(payload, NOW)
     assert result.status == "ok"
     assert result.freeFloatingCount == 1
@@ -80,14 +99,22 @@ def test_city_rss_projects_facts_and_ignores_contacts_and_old_events():
       <item><title>Alt</title><link>{base}/4/</link><description>
         <termin><jahr>2026</jahr><monat>12</monat><tag>10</tag></termin></description></item>
       </channel></rss>"""
-    event, = parse_city_events(payload, NOW)
+    (event,) = parse_city_events(payload, NOW)
     assert event.isMajorTrafficEvent
-    assert event.trafficHint == "Erhöhtes Verkehrs- und Parkaufkommen rund um Münsterplatz erwartet."
+    assert (
+        event.trafficHint == "Erhöhtes Verkehrs- und Parkaufkommen rund um Münsterplatz erwartet."
+    )
     assert event.startDate is not None
     assert event.startDate.isoformat() == "2026-12-12T17:30:00+01:00"
     assert event.id == parse_city_events(payload, NOW)[0].id
     assert set(event.model_dump()) == {
-        "id", "title", "venue", "startDate", "sourceUrl", "isMajorTrafficEvent", "trafficHint",
+        "id",
+        "title",
+        "venue",
+        "startDate",
+        "sourceUrl",
+        "isMajorTrafficEvent",
+        "trafficHint",
     }
     assert "example.org" not in event.model_dump_json()
 
@@ -95,28 +122,49 @@ def test_city_rss_projects_facts_and_ignores_contacts_and_old_events():
 def test_both_ulm_and_neu_ulm_bike_counters_parse():
     def serve(request: httpx.Request) -> httpx.Response:
         if request.url.host == "mobidata-bw.de":
-            return httpx.Response(200, json=[{
-                "domain_name": "Stadt Ulm",
-                "counter_site": "Blautal Lupferbrücke",
-                "counter_site_id": 100057246,
-                "latitude": 48.40089,
-                "longitude": 9.95763,
-                "channels": [
-                    {"iso_timestamp": "2026-12-09T00:00:00+01:00", "direction": "ALL", "counts": 512},
-                    {"iso_timestamp": "2026-12-10T00:00:00+01:00", "direction": "ALL", "counts": 640},
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "domain_name": "Stadt Ulm",
+                        "counter_site": "Blautal Lupferbrücke",
+                        "counter_site_id": 100057246,
+                        "latitude": 48.40089,
+                        "longitude": 9.95763,
+                        "channels": [
+                            {
+                                "iso_timestamp": "2026-12-09T00:00:00+01:00",
+                                "direction": "ALL",
+                                "counts": 512,
+                            },
+                            {
+                                "iso_timestamp": "2026-12-10T00:00:00+01:00",
+                                "direction": "ALL",
+                                "counts": 640,
+                            },
+                        ],
+                    }
                 ],
-            }])
+            )
         assert request.url.params["flowmode"] == "2"
         graph = {
             "site": {"id": NEU_SITE_ID, "location": {"lat": 48.39, "lon": 10}},
-            "tenant": "stadt-neu-ulm", "granularity": "P1D", "travelMode": "bike",
-            "graphData": [{"data": [
-                {"timestamp": "2026-12-10T00:00:00+01:00", "traffic": {"counts": 326}},
-                {"timestamp": "2026-12-09T00:00:00+01:00", "traffic": {"counts": 0}},
-            ]}],
+            "tenant": "stadt-neu-ulm",
+            "granularity": "P1D",
+            "travelMode": "bike",
+            "graphData": [
+                {
+                    "data": [
+                        {"timestamp": "2026-12-10T00:00:00+01:00", "traffic": {"counts": 326}},
+                        {"timestamp": "2026-12-09T00:00:00+01:00", "traffic": {"counts": 0}},
+                    ]
+                }
+            ],
         }
         flight = "59:" + json.dumps(["$", "graph", None, graph], separators=(",", ":"))
-        return httpx.Response(200, text=f"<script>self.__next_f.push({json.dumps([1, flight])})</script>")
+        return httpx.Response(
+            200, text=f"<script>self.__next_f.push({json.dumps([1, flight])})</script>"
+        )
 
     async def harvest():
         async with httpx.AsyncClient(transport=httpx.MockTransport(serve)) as client:

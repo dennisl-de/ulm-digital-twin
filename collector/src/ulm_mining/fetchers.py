@@ -10,17 +10,11 @@ from typing import Any, Literal
 
 import httpx
 
-from ulm_mining.models import (
-    EnvironmentRecord,
-    HarvestBundle,
-    ParkingRecord,
-    TransitHubRecord,
-)
+from ulm_mining.models import EnvironmentRecord, HarvestBundle, ParkingRecord, TransitHubRecord
+from ulm_mining.storage import BERLIN, USER_AGENT, safe_float
 
 logger = logging.getLogger(__name__)
-USER_AGENT = "ulm-digital-twin-collector/0.1 (public open-data archive)"
 FETCH_ERRORS = (httpx.HTTPError, ValueError, KeyError, TypeError)
-
 SWU_HUBS: list[tuple[int, str, str, Literal["ulm", "neu-ulm"]]] = [
     (1008, "HBF", "Hauptbahnhof", "ulm"),
     (1350, "EHI", "Ehinger Tor", "ulm"),
@@ -32,6 +26,13 @@ SWU_HUBS: list[tuple[int, str, str, Literal["ulm", "neu-ulm"]]] = [
     (1708, "PETR", "Petrusplatz (NU)", "neu-ulm"),
     (1743, "HONU", "Hochschule Neu-Ulm", "neu-ulm"),
 ]
+Status = Literal["ok", "degraded", "error"]
+
+
+async def _get_json(client: httpx.AsyncClient, url: str, **kwargs: Any) -> Any:
+    res = await client.get(url, **kwargs)
+    res.raise_for_status()
+    return res.json()
 
 
 def _classify_parking(
@@ -42,109 +43,124 @@ def _classify_parking(
     ratio = vacant / total
     if vacant <= 15 or ratio < 0.08:
         return "critical"
-    if ratio < 0.25:
-        return "low"
-    return "open"
+    return "low" if ratio < 0.25 else "open"
 
 
 def _parse_utc(raw: str | None, fallback: datetime) -> datetime:
-    if not raw:
-        return fallback
-    text = raw.strip()
+    text = (raw or "").strip()
     try:
         if len(text) == 19 and text[10] == " ":
-            return datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=UTC)
-        return datetime.fromisoformat(text).astimezone(UTC)
+            return (
+                datetime.strptime(text, "%Y-%m-%d %H:%M:%S").replace(tzinfo=BERLIN).astimezone(UTC)
+            )
+        if not text:
+            return fallback
+        parsed = datetime.fromisoformat(text)
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=BERLIN)
+        return parsed.astimezone(UTC)
     except ValueError:
         return fallback
 
 
+def _parking_record(
+    ts: datetime,
+    garage_id: str,
+    name: str,
+    source: str,
+    total: int,
+    vacant: int,
+    updated: str | None,
+) -> ParkingRecord:
+    upd = _parse_utc(updated, ts)
+    age_min = max(0, round((ts - upd).total_seconds() / 60))
+    return ParkingRecord(
+        snapshot_ts_utc=ts,
+        garage_id=garage_id,
+        name=name,
+        source=source,
+        vacant=vacant,
+        total=total,
+        occupancy_pct=round(((total - vacant) / total) * 100),
+        status=_classify_parking(vacant, total),
+        age_minutes=age_min,
+        is_stale=age_min > 20,
+    )
+
+
 async def _fetch_parking(
     client: httpx.AsyncClient, snapshot_ts: datetime
-) -> tuple[list[ParkingRecord], Literal["ok", "degraded", "error"]]:
+) -> tuple[list[ParkingRecord], Status]:
     records: list[ParkingRecord] = []
     ok_sources = 0
-
-    # 1. parken-in-ulm.de (11 inner-city Ulm garages)
     try:
-        res = await client.post(
-            "https://parken-in-ulm.de/get_parking_data",
-            json={},
-            timeout=10.0,
-        )
+        res = await client.post("https://parken-in-ulm.de/get_parking_data", json={}, timeout=10.0)
         res.raise_for_status()
-        facilities = res.json().get("result", {}).get("facilities", [])
+        payload = res.json()
+        facilities = (
+            (payload.get("result") or {}).get("facilities", []) if isinstance(payload, dict) else []
+        )
         for raw in facilities:
+            if not isinstance(raw, dict):
+                continue
             total = max(0, int(raw.get("total_parking_spaces", 0)))
             if total <= 0:
                 continue
             vacant = max(0, min(total, int(raw.get("vacant_parking_spaces", 0))))
-            occ_pct = round(((total - vacant) / total) * 100)
-            upd = _parse_utc(raw.get("last_update"), snapshot_ts)
-            age_min = max(0, round((snapshot_ts - upd).total_seconds() / 60))
             records.append(
-                ParkingRecord(
-                    snapshot_ts_utc=snapshot_ts,
-                    garage_id=f"ulm-{raw['id']}",
-                    name=str(raw["name"]).strip(),
-                    source="parken-in-ulm",
-                    vacant=vacant,
-                    total=total,
-                    occupancy_pct=occ_pct,
-                    status=_classify_parking(vacant, total),
-                    age_minutes=age_min,
-                    is_stale=age_min > 20,
+                _parking_record(
+                    snapshot_ts,
+                    f"ulm-{raw['id']}",
+                    str(raw["name"]).strip(),
+                    "parken-in-ulm",
+                    total,
+                    vacant,
+                    raw.get("last_update"),
                 )
             )
         if facilities:
             ok_sources += 1
     except FETCH_ERRORS as exc:
-        logger.warning("parken-in-ulm fetch failed: %s", exc)
-
-    # 2. MobiData BW ParkAPI v3 (Uni Helmholtzstraße & B10 Lehr)
+        logger.warning("parken-in-ulm fetch failed: %s", type(exc).__name__)
     try:
-        res = await client.get(
+        data = await _get_json(
+            client,
             "https://api.mobidata-bw.de/park-api/api/public/v3/parking-sites",
             params={"lat": 48.3984, "lon": 9.9916, "radius": 6500, "limit": 80},
             timeout=10.0,
         )
-        res.raise_for_status()
         added = 0
-        for item in res.json().get("items", []):
-            if not item.get("has_realtime_data") or item.get("purpose") != "CAR":
+        for item in data.get("items", []) if isinstance(data, dict) else []:
+            if not isinstance(item, dict):
                 continue
-            total = item.get("capacity")
-            free = item.get("realtime_free_capacity")
-            if not isinstance(total, int) or total <= 0 or not isinstance(free, int):
+            total, free = item.get("capacity"), item.get("realtime_free_capacity")
+            if (
+                not item.get("has_realtime_data")
+                or item.get("purpose") != "CAR"
+                or not isinstance(total, int)
+                or isinstance(total, bool)
+                or total <= 0
+                or not isinstance(free, int)
+                or isinstance(free, bool)
+            ):
                 continue
-            vacant = max(0, min(total, free))
-            occ_pct = round(((total - vacant) / total) * 100)
-            upd = _parse_utc(item.get("realtime_data_updated_at"), snapshot_ts)
-            age_min = max(0, round((snapshot_ts - upd).total_seconds() / 60))
             records.append(
-                ParkingRecord(
-                    snapshot_ts_utc=snapshot_ts,
-                    garage_id=f"mbw-{item['id']}",
-                    name=str(item["name"]).strip(),
-                    source="mobidata-bw",
-                    vacant=vacant,
-                    total=total,
-                    occupancy_pct=occ_pct,
-                    status=_classify_parking(vacant, total),
-                    age_minutes=age_min,
-                    is_stale=age_min > 20,
+                _parking_record(
+                    snapshot_ts,
+                    f"mbw-{item['id']}",
+                    str(item["name"]).strip(),
+                    "mobidata-bw",
+                    total,
+                    max(0, min(total, free)),
+                    item.get("realtime_data_updated_at"),
                 )
             )
             added += 1
         if added > 0:
             ok_sources += 1
     except FETCH_ERRORS as exc:
-        logger.warning("mobidata-bw fetch failed: %s", exc)
-
-    status: Literal["ok", "degraded", "error"] = (
-        "ok" if ok_sources == 2 else "degraded" if ok_sources == 1 else "error"
-    )
-    return records, status
+        logger.warning("mobidata-bw fetch failed: %s", type(exc).__name__)
+    return records, "ok" if ok_sources == 2 else "degraded" if ok_sources == 1 else "error"
 
 
 async def _fetch_single_hub(
@@ -155,14 +171,15 @@ async def _fetch_single_hub(
     stop_name: str,
     city: Literal["ulm", "neu-ulm"],
 ) -> TransitHubRecord:
-    res = await client.get(
+    data = await _get_json(
+        client,
         "https://api.swu.de/mobility/v1/stop/passage/Departures",
         params={"StopNumber": stop_number, "Limit": 10},
         timeout=8.0,
     )
-    res.raise_for_status()
-    deps: list[dict[str, Any]] = res.json().get("StopPassage", {}).get("DepartureData", [])
-
+    deps: list[dict[str, Any]] = (
+        (data.get("StopPassage") or {}).get("DepartureData", []) if isinstance(data, dict) else []
+    )
     if not deps:
         return TransitHubRecord(
             snapshot_ts_utc=snapshot_ts,
@@ -179,27 +196,19 @@ async def _fetch_single_hub(
             punctual_pct=100,
             delayed_over_2m=0,
         )
-
     all_delays: list[int] = []
     bus_delays: list[int] = []
-    tram_count = 0
-    bus_count = 0
-    punctual = 0
-    delayed_2m = 0
-
+    tram = bus = punctual = delayed_2m = 0
     for d in deps:
         pos_delay = max(0, int(d.get("DepartureDeviation", 0) or 0))
         all_delays.append(pos_delay)
-        if pos_delay <= 60:
-            punctual += 1
-        if pos_delay > 120:
-            delayed_2m += 1
+        punctual += pos_delay <= 60
+        delayed_2m += pos_delay > 120
         if d.get("VehicleCategory") == 1:
-            tram_count += 1
+            tram += 1
         else:
-            bus_count += 1
+            bus += 1
             bus_delays.append(pos_delay)
-
     return TransitHubRecord(
         snapshot_ts_utc=snapshot_ts,
         stop_number=stop_number,
@@ -207,8 +216,8 @@ async def _fetch_single_hub(
         stop_name=stop_name,
         city=city,
         total_departures=len(deps),
-        tram_count=tram_count,
-        bus_count=bus_count,
+        tram_count=tram,
+        bus_count=bus,
         avg_delay_sec=round(mean(all_delays)),
         bus_avg_delay_sec=round(mean(bus_delays)) if bus_delays else None,
         max_delay_sec=max(all_delays),
@@ -219,7 +228,7 @@ async def _fetch_single_hub(
 
 async def _fetch_transit(
     client: httpx.AsyncClient, snapshot_ts: datetime
-) -> tuple[list[TransitHubRecord], Literal["ok", "degraded", "error"]]:
+) -> tuple[list[TransitHubRecord], Status]:
     results = await asyncio.gather(
         *[
             _fetch_single_hub(client, snapshot_ts, num, code, name, city)
@@ -227,12 +236,13 @@ async def _fetch_transit(
         ],
         return_exceptions=True,
     )
+    for r in results:
+        if isinstance(r, BaseException) and not isinstance(r, Exception):
+            raise r
     records = [r for r in results if isinstance(r, TransitHubRecord)]
     if len(records) == len(SWU_HUBS):
         return records, "ok"
-    if records:
-        return records, "degraded"
-    return [], "error"
+    return (records, "degraded") if records else ([], "error")
 
 
 async def _fetch_datenhub_latest(
@@ -246,73 +256,85 @@ async def _fetch_datenhub_latest(
     url = f"https://datenhub.ulm.de/api/v1/datasets/{dataset}/resources/{resource}"
     try:
         res = await client.get(
-            url,
-            params={"limit": 50, "where": f"timestamp>'{since}'"},
-            timeout=9.0,
+            url, params={"limit": 50, "where": f"timestamp>'{since}'"}, timeout=9.0
         )
         if not res.is_success:
             return None
-        recs = res.json().get("records", [])
-        if not recs:
-            return None
-        return max(recs, key=lambda r: str(r.get("timestamp", "")))
+        payload = res.json()
+        recs = payload.get("records", []) if isinstance(payload, dict) else []
+        valid_recs = [r for r in recs if isinstance(r, dict)]
+        return max(valid_recs, key=lambda r: str(r.get("timestamp", ""))) if valid_recs else None
     except FETCH_ERRORS as exc:
-        logger.warning("datenhub %s fetch failed: %s", dataset, exc)
+        logger.warning("datenhub %s fetch failed: %s", dataset, type(exc).__name__)
         return None
 
 
 async def _fetch_environment(
     client: httpx.AsyncClient, snapshot_ts: datetime
-) -> tuple[EnvironmentRecord, dict[str, Literal["ok", "degraded", "error"]]]:
+) -> tuple[EnvironmentRecord, dict[str, Status]]:
     env = EnvironmentRecord(snapshot_ts_utc=snapshot_ts)
-    statuses: dict[str, Literal["ok", "degraded", "error"]] = {}
+    statuses: dict[str, Status] = {}
 
     async def load_weather() -> None:
         try:
-            res = await client.get(
+            data = await _get_json(
+                client,
                 "https://api.brightsky.dev/current_weather",
                 params={"lat": 48.3984, "lon": 9.9916},
                 timeout=8.0,
             )
-            res.raise_for_status()
-            w = res.json().get("weather", {})
-            if isinstance(w.get("temperature"), (int, float)):
-                env.temp_c = round(float(w["temperature"]), 1)
+            w = data.get("weather", {}) if isinstance(data, dict) else {}
+            temp = safe_float(w.get("temperature")) if isinstance(w, dict) else None
+            if temp is not None:
+                env.temp_c = round(temp, 1)
                 env.condition = str(w.get("condition") or "dry")
-                precip = w.get("precipitation_60")
+                precip = safe_float(w.get("precipitation_60"))
                 if precip is None:
-                    precip = w.get("precipitation_10") or 0
-                env.precipitation_mm = round(float(precip), 1)
-                wind = w.get("wind_speed_10")
+                    precip = safe_float(w.get("precipitation_10"))
+                env.precipitation_mm = round(precip or 0.0, 1)
+                wind = safe_float(w.get("wind_speed_10"))
                 if wind is None:
-                    wind = w.get("wind_speed_30") or 0
-                env.wind_kmh = round(float(wind), 1)
-                if isinstance(w.get("visibility"), (int, float)):
-                    env.visibility_m = int(w["visibility"])
+                    wind = safe_float(w.get("wind_speed_30"))
+                env.wind_kmh = round(wind or 0.0, 1)
+                vis = safe_float(w.get("visibility"))
+                if vis is not None:
+                    env.visibility_m = int(vis)
                 statuses["weather"] = "ok"
                 return
         except FETCH_ERRORS as exc:
-            logger.warning("brightsky weather fetch failed: %s", exc)
+            logger.warning("brightsky weather fetch failed: %s", type(exc).__name__)
         statuses["weather"] = "error"
 
     async def load_lhp() -> None:
         try:
-            res = await client.get(
+            data = await _get_json(
+                client,
                 "https://api.hochwasserzentralen.de/public/v1/data/stations",
                 headers={"Accept": "*/*"},
                 timeout=10.0,
             )
-            res.raise_for_status()
-            features = res.json().get("features", [])
+            if not isinstance(data, dict):
+                statuses["lhp_flood"] = "error"
+                return
             classes: list[int] = []
-            for f in features:
-                coords = (f.get("geometry") or {}).get("coordinates") or [0, 0]
-                lon, lat = float(coords[0]), float(coords[1])
-                if not (48.28 <= lat <= 48.50 and 9.75 <= lon <= 10.22):
+            for f in data.get("features") or []:
+                if not isinstance(f, dict):
+                    continue
+                coords = (f.get("geometry") or {}).get("coordinates")
+                if not isinstance(coords, list) or len(coords) < 2:
+                    continue
+                lon, lat = safe_float(coords[0]), safe_float(coords[1])
+                if (
+                    lat is None
+                    or lon is None
+                    or not (48.28 <= lat <= 48.50 and 9.75 <= lon <= 10.22)
+                ):
                     continue
                 props = f.get("properties") or {}
+                if not isinstance(props, dict):
+                    continue
                 cls = props.get("lhpClass")
-                if isinstance(cls, int):
+                if isinstance(cls, int) and not isinstance(cls, bool):
                     classes.append(cls)
                     name = str(props.get("name", "")).lower()
                     if "neu-ulm" in name:
@@ -325,7 +347,7 @@ async def _fetch_environment(
                 return
             statuses["lhp_flood"] = "degraded"
         except FETCH_ERRORS as exc:
-            logger.warning("LHP flood API fetch failed: %s", exc)
+            logger.warning("LHP flood API fetch failed: %s", type(exc).__name__)
             statuses["lhp_flood"] = "error"
 
     async def load_datenhub() -> None:
@@ -348,27 +370,25 @@ async def _fetch_environment(
             ),
         )
         hits = 0
-        if flood and isinstance(flood.get("distance"), (int, float)):
-            env.flood_ultrasonic_mm = int(flood["distance"])
-            hits += 1
-        if water and isinstance(water.get("externalTemperature"), (int, float)):
-            env.water_temp_c = round(float(water["externalTemperature"]), 1)
-            hits += 1
-        if ice and isinstance(ice.get("surface_temperature"), (int, float)):
-            env.road_surface_temp_c = round(float(ice["surface_temperature"]), 1)
-            hits += 1
-        if weinhof and isinstance(weinhof.get("temperature"), (int, float)):
-            env.weinhof_temp_c = round(float(weinhof["temperature"]), 1)
-            hits += 1
-        if pax and isinstance(pax.get("wifi"), (int, float)):
-            env.weinhof_pax_wifi = int(pax["wifi"])
-            hits += 1
+        checks = [
+            (flood, "distance", "flood_ultrasonic_mm", int),
+            (water, "externalTemperature", "water_temp_c", lambda v: round(v, 1)),
+            (ice, "surface_temperature", "road_surface_temp_c", lambda v: round(v, 1)),
+            (weinhof, "temperature", "weinhof_temp_c", lambda v: round(v, 1)),
+            (pax, "wifi", "weinhof_pax_wifi", int),
+        ]
+        for rec, key, attr, conv in checks:
+            val = safe_float(rec.get(key)) if isinstance(rec, dict) else None
+            if val is not None:
+                setattr(env, attr, conv(val))
+                hits += 1
         statuses["datenhub_ulm"] = "ok" if hits >= 3 else "degraded" if hits >= 1 else "error"
 
     async def load_air_quality() -> None:
         ok_parts = 0
         try:
-            res = await client.get(
+            data = await _get_json(
+                client,
                 "https://air-quality-api.open-meteo.com/v1/air-quality",
                 params={
                     "latitude": 48.3984,
@@ -378,34 +398,36 @@ async def _fetch_environment(
                 },
                 timeout=8.0,
             )
-            res.raise_for_status()
-            cur = res.json().get("current", {})
-            if isinstance(cur.get("european_aqi"), (int, float)):
-                env.aqi_eu = round(cur["european_aqi"])
+            cur = data.get("current", {}) if isinstance(data, dict) else {}
+            aqi = safe_float(cur.get("european_aqi")) if isinstance(cur, dict) else None
+            if aqi is not None:
+                env.aqi_eu = round(aqi)
                 ok_parts += 1
         except FETCH_ERRORS as exc:
-            logger.warning("open-meteo AQI fetch failed: %s", exc)
-
+            logger.warning("open-meteo AQI fetch failed: %s", type(exc).__name__)
         try:
-            res = await client.get(
+            data = await _get_json(
+                client,
                 "https://data.sensor.community/airrohr/v1/filter/area=48.398,9.995,8",
                 timeout=12.0,
             )
-            res.raise_for_status()
+            if not isinstance(data, list):
+                raise TypeError("Unexpected sensor.community payload")
             pm25_vals: list[float] = []
             pm10_vals: list[float] = []
             sensor_ids: set[int] = set()
-            for row in res.json():
+            for row in data:
+                if not isinstance(row, dict):
+                    continue
                 sid = (row.get("sensor") or {}).get("id")
-                if isinstance(sid, int):
+                if isinstance(sid, int) and not isinstance(sid, bool):
                     sensor_ids.add(sid)
                 for val in row.get("sensordatavalues") or []:
-                    vtype = val.get("value_type")
-                    try:
-                        num = float(val.get("value"))
-                    except (TypeError, ValueError):
+                    if not isinstance(val, dict):
                         continue
-                    if 0 <= num <= 500:
+                    vtype = val.get("value_type")
+                    num = safe_float(val.get("value"))
+                    if num is not None and 0 <= num <= 500:
                         if vtype == "P2":
                             pm25_vals.append(num)
                         elif vtype == "P1":
@@ -418,89 +440,77 @@ async def _fetch_environment(
             if sensor_ids:
                 ok_parts += 1
         except FETCH_ERRORS as exc:
-            logger.warning("sensor.community fetch failed: %s", exc)
-
+            logger.warning("sensor.community fetch failed: %s", type(exc).__name__)
         statuses["air_quality"] = (
             "ok" if ok_parts == 2 else "degraded" if ok_parts == 1 else "error"
         )
 
     async def load_autobahn() -> None:
-        rw_count = 0
-        warn_count = 0
-        ok_roads = 0
+        rw_count = warn_count = ok_roads = 0
+
+        def in_region(items: Any) -> int:
+            if not isinstance(items, list):
+                return 0
+            count = 0
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                coord = it.get("coordinate")
+                if not isinstance(coord, dict):
+                    continue
+                lat, lon = safe_float(coord.get("lat")), safe_float(coord.get("long"))
+                if lat is None or lon is None:
+                    continue
+                count += 48.20 <= lat <= 48.60 and 9.60 <= lon <= 10.35
+            return count
+
         for road in ("A8", "A7"):
             try:
-                rw_res, w_res = await asyncio.gather(
-                    client.get(
+                rw_data, w_data = await asyncio.gather(
+                    _get_json(
+                        client,
                         f"https://verkehr.autobahn.de/o/autobahn/{road}/services/roadworks",
                         timeout=8.0,
                     ),
-                    client.get(
+                    _get_json(
+                        client,
                         f"https://verkehr.autobahn.de/o/autobahn/{road}/services/warning",
                         timeout=8.0,
                     ),
                 )
-                rw_res.raise_for_status()
-                w_res.raise_for_status()
-
-                def _in_region(items: list[dict[str, Any]]) -> int:
-                    c = 0
-                    for it in items:
-                        coord = it.get("coordinate") or {}
-                        try:
-                            lat = float(coord.get("lat"))
-                            lon = float(coord.get("long"))
-                        except (TypeError, ValueError):
-                            continue
-                        if 48.20 <= lat <= 48.60 and 9.60 <= lon <= 10.35:
-                            c += 1
-                    return c
-
-                rw_count += _in_region(rw_res.json().get("roadworks", []))
-                warn_count += _in_region(w_res.json().get("warning", []))
-                ok_roads += 1
+                if isinstance(rw_data, dict):
+                    rw_count += in_region(rw_data.get("roadworks", []))
+                if isinstance(w_data, dict):
+                    warn_count += in_region(w_data.get("warning", []))
+                if isinstance(rw_data, dict) or isinstance(w_data, dict):
+                    ok_roads += 1
             except FETCH_ERRORS as exc:
-                logger.warning("autobahn %s fetch failed: %s", road, exc)
+                logger.warning("autobahn %s fetch failed: %s", road, type(exc).__name__)
         env.a7_a8_roadworks = rw_count
         env.a7_a8_warnings = warn_count
-        statuses["autobahn"] = (
-            "ok" if ok_roads == 2 else "degraded" if ok_roads == 1 else "error"
-        )
+        statuses["autobahn"] = "ok" if ok_roads == 2 else "degraded" if ok_roads == 1 else "error"
 
     await asyncio.gather(
-        load_weather(),
-        load_lhp(),
-        load_datenhub(),
-        load_air_quality(),
-        load_autobahn(),
+        load_weather(), load_lhp(), load_datenhub(), load_air_quality(), load_autobahn()
     )
     return env, statuses
 
 
 async def harvest_live_bundle(now: datetime | None = None) -> HarvestBundle:
     """Fetch all verified Ulm & Neu-Ulm feeds in parallel with graceful partial degradation."""
-    raw_now = (now or datetime.now(UTC)).astimezone(UTC)
-    snapshot_ts = raw_now.replace(second=0, microsecond=0)
-
+    snapshot_ts = (now or datetime.now(UTC)).astimezone(UTC).replace(second=0, microsecond=0)
     async with httpx.AsyncClient(
-        headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
-        follow_redirects=True,
+        headers={"User-Agent": USER_AGENT, "Accept": "application/json"}, follow_redirects=True
     ) as client:
         (parking, p_status), (transit, t_status), (env, env_statuses) = await asyncio.gather(
             _fetch_parking(client, snapshot_ts),
             _fetch_transit(client, snapshot_ts),
             _fetch_environment(client, snapshot_ts),
         )
-
-    feed_status: dict[str, Literal["ok", "degraded", "error"]] = {
-        "parking": p_status,
-        "transit": t_status,
-        **env_statuses,
-    }
     return HarvestBundle(
         snapshot_ts_utc=snapshot_ts,
         parking=parking,
         transit=transit,
         environment=env,
-        feed_status=feed_status,
+        feed_status={"parking": p_status, "transit": t_status, **env_statuses},
     )

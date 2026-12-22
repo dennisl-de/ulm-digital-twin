@@ -1,409 +1,236 @@
 import type { Map as MLMap } from 'maplibre-gl';
 import type { InterpolatedVehicle, VehicleMode } from '@/lib/types';
 
-function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  return [c, c.getContext('2d')!];
-}
-
-function rrect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
-  ctx.closePath();
-}
-
-const PARKING_ACCENTS: Record<string, string> = {
-  green: '#059669',
-  amber: '#d97706',
-  rose: '#e11d48',
-  slate: '#64748b',
+const FONT = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const PARKING_ACCENTS: Record<string, string> = { green: '#059669', amber: '#d97706', rose: '#e11d48', slate: '#64748b' };
+const MAX_DYNAMIC_SPRITES = 96;
+const HEX_6_RE = /^[0-9a-fA-F]{6}$/;
+const VEHICLE_DIMS: Record<VehicleMode, { l: number; w: number; h: number; r: number }> = {
+  bus: { l: 13, w: 2.8, h: 3.3, r: 3.85 },
+  tram: { l: 30, w: 2.6, h: 3.5, r: 4.1 },
+  regional_rail: { l: 44, w: 3.1, h: 4.0, r: 4.6 },
+  highspeed_rail: { l: 64, w: 3.1, h: 3.9, r: 4.4 },
+  coach: { l: 14, w: 2.8, h: 3.8, r: 4.2 },
 };
 
-/**
- * Dynamic 2x Retina Parking Pill (`park:<tone>:<dark|light>:<text>`).
- * Exact canvas text measurement guarantees balanced padding for 1..4 digits or "—" at every zoom.
- */
-function drawDynamicParkingPill(tone: string, isDark: boolean, text: string): ImageData {
+let _probeCtx: CanvasRenderingContext2D | null = null;
+const dynamicSpriteQueues = new WeakMap<MLMap, string[]>();
+
+const mk = (w: number, h: number): CanvasRenderingContext2D => {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return c.getContext('2d')!;
+};
+const getProbeCtx = (): CanvasRenderingContext2D => {
+  if (!_probeCtx) _probeCtx = mk(16, 16);
+  return _probeCtx;
+};
+const rr = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, r); ctx.closePath();
+};
+const snap = (ctx: CanvasRenderingContext2D) => ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+
+const isVehicleMode = (mode: string): mode is VehicleMode => Object.prototype.hasOwnProperty.call(VEHICLE_DIMS, mode);
+
+function parseModelHex(raw: string): string | null {
+  const stripped = raw.startsWith('#') ? raw.slice(1) : raw;
+  return HEX_6_RE.test(stripped) ? `#${stripped.toLowerCase()}` : null;
+}
+
+function darkenHex(hex: string, factor = 0.55): string {
+  const r = Math.round(parseInt(hex.slice(1, 3), 16) * factor);
+  const g = Math.round(parseInt(hex.slice(3, 5), 16) * factor);
+  const b = Math.round(parseInt(hex.slice(5, 7), 16) * factor);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
+}
+
+function registerDynamicSprite(map: MLMap, id: string, image: ImageData): void {
+  if (map.hasImage(id)) return;
+  let queue = dynamicSpriteQueues.get(map);
+  if (!queue) {
+    queue = [];
+    dynamicSpriteQueues.set(map, queue);
+  }
+  while (queue.length >= MAX_DYNAMIC_SPRITES) {
+    const oldId = queue.shift();
+    if (oldId && map.hasImage(oldId)) map.removeImage(oldId);
+  }
+  map.addImage(id, image, { pixelRatio: 2 });
+  queue.push(id);
+}
+
+/** Dynamic 2x Retina parking pill with exact measured text padding. */
+function drawParkingPill(tone: string, dark: boolean, text: string): ImageData {
   const accent = PARKING_ACCENTS[tone] ?? PARKING_ACCENTS.slate;
-  const font = '700 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const [, probe] = makeCanvas(16, 16);
-  probe.font = font;
-  const textW = Math.ceil(probe.measureText(text).width);
-
-  const pad = 10; // shadow gutter
-  const pillH = 44;
-  const capW = 34;
-  const pillW = Math.max(88, capW + 14 + textW + 18);
-  const w = pillW + pad * 2;
-  const h = pillH + pad * 2;
-  const [c, ctx] = makeCanvas(w, h);
-
-  // Outer pill surface + subtle drop shadow
+  const f = `700 24px ${FONT}`;
+  const probe = getProbeCtx();
+  probe.font = f;
+  const pillH = 44, capW = 34, pad = 10;
+  const pillW = Math.max(88, capW + 14 + Math.ceil(probe.measureText(text).width) + 18);
+  const ctx = mk(pillW + pad * 2, pillH + pad * 2);
   ctx.save();
-  ctx.shadowColor = isDark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.22)';
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetY = 3;
-  rrect(ctx, pad, pad, pillW, pillH, pillH / 2);
-  ctx.fillStyle = isDark ? '#111a24' : '#ffffff';
-  ctx.fill();
-  ctx.restore();
-
-  rrect(ctx, pad, pad, pillW, pillH, pillH / 2);
-  ctx.lineWidth = 2.5;
-  ctx.strokeStyle = isDark ? accent : `${accent}cc`;
-  ctx.stroke();
-
-  // Left circular P-badge
-  const cx = pad + 6 + (capW - 2) / 2;
-  const cy = pad + pillH / 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, 16, 0, Math.PI * 2);
-  ctx.fillStyle = accent;
-  ctx.fill();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.font = '800 20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.22)';
+  ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  rr(ctx, pad, pad, pillW, pillH, pillH / 2);
+  ctx.fillStyle = dark ? '#0f1722' : '#ffffff'; ctx.fill(); ctx.restore();
+  rr(ctx, pad, pad, pillW, pillH, pillH / 2);
+  ctx.lineWidth = 2.5; ctx.strokeStyle = dark ? accent : `${accent}cc`; ctx.stroke();
+  const cx = pad + 22, cy = pad + pillH / 2;
+  ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.fillStyle = accent; ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = `800 20px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('P', cx, cy + 1);
-
-  // Perfectly centered count in remaining pill interior
-  const numCenterX = pad + capW + 6 + (pillW - capW - 14) / 2;
-  ctx.fillStyle = isDark ? '#f8fafc' : '#0f172a';
-  ctx.font = font;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, numCenterX, cy + 1);
-
-  return ctx.getImageData(0, 0, w, h);
+  ctx.fillStyle = dark ? '#f8fafc' : '#0f172a'; ctx.font = f;
+  ctx.fillText(text, pad + capW + 6 + (pillW - capW - 14) / 2, cy + 1);
+  return snap(ctx);
 }
 
-/**
- * Dynamic 2x Retina Fuel Price Pill (`fuel:<tier>:<dark|light>:<priceStr>`).
- * Renders authentic German station pricing with superscript 9/10-cent digit (e.g. "1,76⁹").
- */
-function drawDynamicFuelPill(tier: string, isDark: boolean, rawText: string): ImageData {
-  const isClosed = tier === 'closed' || rawText === 'Zu';
-  const mainFont = '800 24px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-  const supFont = '700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-
-  // Split "1,769" -> main="1,76", sup="9"
-  const hasTenth = !isClosed && /^\d,\d{3}$/.test(rawText);
-  const mainText = hasTenth ? rawText.slice(0, 4) : rawText;
-  const supText = hasTenth ? rawText.slice(4) : '';
-
-  const [, probe] = makeCanvas(16, 16);
-  probe.font = mainFont;
-  const mainW = Math.ceil(probe.measureText(mainText).width);
-  probe.font = supFont;
-  const supW = supText ? Math.ceil(probe.measureText(supText).width) + 2 : 0;
-
-  const pad = 10;
-  const pillH = 42;
-  const dotBlock = isClosed ? 14 : 26;
-  const pillW = Math.max(76, dotBlock + mainW + supW + 18);
-  const w = pillW + pad * 2;
-  const h = pillH + pad * 2;
-  const [c, ctx] = makeCanvas(w, h);
-
-  const isBest = tier === 'best';
-  const bg = isClosed
-    ? isDark
-      ? '#1e293b'
-      : '#e2e8f0'
-    : isBest
-      ? '#059669'
-      : isDark
-        ? '#111a24'
-        : '#ffffff';
-  const border = isClosed
-    ? '#64748b'
-    : isBest
-      ? '#ffffff'
-      : tier === 'high'
-        ? '#e11d48'
-        : '#ea580c';
-  const fg = isClosed ? (isDark ? '#94a3b8' : '#475569') : isBest ? '#ffffff' : isDark ? '#f8fafc' : '#0f172a';
-
+/** Dynamic 2x Retina fuel price pill with authentic German superscript 9/10 cent. */
+function drawFuelPill(tier: string, dark: boolean, raw: string): ImageData {
+  const closed = tier === 'closed' || raw === 'Zu';
+  const hasTenth = !closed && /^\d,\d{3}$/.test(raw);
+  const main = hasTenth ? raw.slice(0, 4) : raw;
+  const sup = hasTenth ? raw.slice(4) : '';
+  const fMain = `800 24px ${FONT}`, fSup = `700 15px ${FONT}`;
+  const probe = getProbeCtx();
+  probe.font = fMain; const mw = Math.ceil(probe.measureText(main).width);
+  probe.font = fSup; const sw = sup ? Math.ceil(probe.measureText(sup).width) + 2 : 0;
+  const pad = 10, pillH = 42, pillW = Math.max(76, (closed ? 14 : 26) + mw + sw + 18);
+  const ctx = mk(pillW + pad * 2, pillH + pad * 2);
+  const best = tier === 'best';
   ctx.save();
-  ctx.shadowColor = isDark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.22)';
-  ctx.shadowBlur = 9;
-  ctx.shadowOffsetY = 2.5;
-  rrect(ctx, pad, pad, pillW, pillH, pillH / 2);
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.restore();
-
-  rrect(ctx, pad, pad, pillW, pillH, pillH / 2);
-  ctx.lineWidth = isBest ? 2.5 : 2.2;
-  ctx.strokeStyle = border;
+  ctx.shadowColor = dark ? 'rgba(0,0,0,0.55)' : 'rgba(15,23,42,0.22)';
+  ctx.shadowBlur = 9; ctx.shadowOffsetY = 2.5;
+  rr(ctx, pad, pad, pillW, pillH, pillH / 2);
+  ctx.fillStyle = closed ? (dark ? '#1e293b' : '#e2e8f0') : best ? '#059669' : dark ? '#0f1722' : '#fff';
+  ctx.fill(); ctx.restore();
+  rr(ctx, pad, pad, pillW, pillH, pillH / 2);
+  ctx.lineWidth = best ? 2.5 : 2.2;
+  ctx.strokeStyle = closed ? '#64748b' : best ? '#fff' : tier === 'high' ? '#e11d48' : '#ea580c';
   ctx.stroke();
-
   const cy = pad + pillH / 2;
-  if (!isClosed) {
-    ctx.beginPath();
-    ctx.arc(pad + 17, cy, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = isBest ? '#a7f3d0' : tier === 'high' ? '#e11d48' : '#ea580c';
-    ctx.fill();
+  if (!closed) {
+    ctx.beginPath(); ctx.arc(pad + 17, cy, 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = best ? '#a7f3d0' : tier === 'high' ? '#e11d48' : '#ea580c'; ctx.fill();
   }
-
-  const startX = pad + (isClosed ? (pillW - mainW) / 2 : 29);
-  ctx.fillStyle = fg;
-  ctx.font = mainFont;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(mainText, startX, cy + 1);
-
-  if (supText) {
-    ctx.font = supFont;
-    ctx.fillText(supText, startX + mainW + 1, cy - 5);
-  }
-
-  return ctx.getImageData(0, 0, w, h);
+  const sx = pad + (closed ? (pillW - mw) / 2 : 29);
+  ctx.fillStyle = closed ? (dark ? '#94a3b8' : '#475569') : best ? '#fff' : dark ? '#f8fafc' : '#0f172a';
+  ctx.font = fMain; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(main, sx, cy + 1);
+  if (sup) { ctx.font = fSup; ctx.fillText(sup, sx + mw + 1, cy - 5); }
+  return snap(ctx);
 }
 
-/** Handle MapLibre `styleimagemissing` for crisp on-demand Parking & Fuel Retina pills. */
+const badge = (bg: string, draw: (c: CanvasRenderingContext2D) => void): ImageData => {
+  const ctx = mk(56, 56);
+  ctx.save(); ctx.shadowColor = 'rgba(15,23,42,0.24)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+  rr(ctx, 6, 6, 44, 44, 14); ctx.fillStyle = bg; ctx.fill(); ctx.restore();
+  rr(ctx, 6, 6, 44, 44, 14); ctx.lineWidth = 2.6; ctx.strokeStyle = '#fff'; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
+  draw(ctx);
+  return snap(ctx);
+};
+
+const vehicle = (h: number, body: string, stroke: string, stripe: string, joints: number[] = [], bullet = false): ImageData => {
+  const ctx = mk(54, h);
+  ctx.save(); ctx.shadowColor = 'rgba(15,23,42,0.34)'; ctx.shadowBlur = 7; ctx.shadowOffsetY = 2;
+  if (bullet) {
+    ctx.beginPath(); ctx.moveTo(27, 5); ctx.quadraticCurveTo(41, 16, 41, 34); ctx.lineTo(41, h - 32);
+    ctx.quadraticCurveTo(41, h - 14, 27, h - 5); ctx.quadraticCurveTo(13, h - 14, 13, h - 32);
+    ctx.lineTo(13, 34); ctx.quadraticCurveTo(13, 16, 27, 5); ctx.closePath();
+  } else rr(ctx, 13, 8, 28, h - 16, 9);
+  ctx.fillStyle = body; ctx.fill(); ctx.restore();
+  ctx.lineWidth = 2; ctx.strokeStyle = stroke; ctx.stroke();
+  ctx.fillStyle = stripe; ctx.fillRect(15.5, 24, 3.5, h - 48); ctx.fillRect(35, 24, 3.5, h - 48);
+  rr(ctx, 16, 12, 22, 11, 4); ctx.fillStyle = '#0f172a'; ctx.fill();
+  ctx.fillStyle = '#334155'; for (const y of joints) ctx.fillRect(14, y, 26, 3.5);
+  return snap(ctx);
+};
+
+function drawTintedVehicle(mode: VehicleMode, hex: string): ImageData {
+  switch (mode) {
+    case 'tram':
+      return vehicle(132, '#f8fafc', darkenHex(hex, 0.52), hex, [45, 84]);
+    case 'bus':
+      return vehicle(98, '#f8fafc', '#1e293b', hex, [44]);
+    case 'highspeed_rail':
+      return vehicle(152, '#ffffff', '#334155', hex, [], true);
+    case 'regional_rail':
+      return vehicle(136, hex, darkenHex(hex, 0.55), '#e2e8f0', [66]);
+    case 'coach':
+      return vehicle(102, hex, darkenHex(hex, 0.55), '#f8fafc');
+  }
+}
+
+/** Handle MapLibre `styleimagemissing` for on-demand Retina parking, fuel, and tinted vehicle sprites. */
 export function resolveDynamicSprite(map: MLMap, id: string): boolean {
-  if (id.startsWith('park:')) {
-    const [, tone, theme, ...rest] = id.split(':');
-    const img = drawDynamicParkingPill(tone, theme === 'dark', rest.join(':'));
-    if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
+  if (map.hasImage(id)) return true;
+  const parts = id.split(':');
+  const kind = parts[0];
+  if (kind === 'park' && parts.length >= 4) {
+    registerDynamicSprite(map, id, drawParkingPill(parts[1], parts[2] === 'dark', parts.slice(3).join(':')));
     return true;
   }
-  if (id.startsWith('fuel:')) {
-    const [, tier, theme, ...rest] = id.split(':');
-    const img = drawDynamicFuelPill(tier, theme === 'dark', rest.join(':'));
-    if (!map.hasImage(id)) map.addImage(id, img, { pixelRatio: 2 });
+  if (kind === 'fuel' && parts.length >= 4) {
+    registerDynamicSprite(map, id, drawFuelPill(parts[1], parts[2] === 'dark', parts.slice(3).join(':')));
     return true;
+  }
+  if (kind === 'model' && parts.length === 3 && isVehicleMode(parts[1])) {
+    const hex = parseModelHex(parts[2]);
+    if (hex) {
+      registerDynamicSprite(map, id, drawTintedVehicle(parts[1], hex));
+      return true;
+    }
   }
   return false;
 }
 
-function drawBadge(bg: string, glyph: (ctx: CanvasRenderingContext2D) => void): ImageData {
-  const [c, ctx] = makeCanvas(60, 60);
-  ctx.save();
-  ctx.shadowColor = 'rgba(15,23,42,0.26)';
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetY = 2;
-  rrect(ctx, 6, 6, 48, 48, 15);
-  ctx.fillStyle = bg;
-  ctx.fill();
-  ctx.restore();
-  rrect(ctx, 6, 6, 48, 48, 15);
-  ctx.lineWidth = 2.8;
-  ctx.strokeStyle = '#ffffff';
-  ctx.stroke();
-  glyph(ctx);
-  return ctx.getImageData(0, 0, 60, 60);
-}
-
-function drawVehicleModel(
-  h: number,
-  body: string,
-  stroke: string,
-  stripe: string,
-  joints: number[] = [],
-  bullet = false
-): ImageData {
-  const [c, ctx] = makeCanvas(56, h);
-  ctx.save();
-  ctx.shadowColor = 'rgba(15,23,42,0.34)';
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetY = 2;
-  if (bullet) {
-    ctx.beginPath();
-    ctx.moveTo(28, 5);
-    ctx.quadraticCurveTo(42, 16, 42, 34);
-    ctx.lineTo(42, h - 32);
-    ctx.quadraticCurveTo(42, h - 14, 28, h - 5);
-    ctx.quadraticCurveTo(14, h - 14, 14, h - 32);
-    ctx.lineTo(14, 34);
-    ctx.quadraticCurveTo(14, 16, 28, 5);
-    ctx.closePath();
-    ctx.fillStyle = body;
-    ctx.fill();
-  } else {
-    rrect(ctx, 14, 8, 28, h - 16, 9);
-    ctx.fillStyle = body;
-    ctx.fill();
-  }
-  ctx.restore();
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = stroke;
-  ctx.stroke();
-
-  // Accent roof stripes
-  ctx.fillStyle = stripe;
-  ctx.fillRect(16.5, 24, 3.5, h - 48);
-  ctx.fillRect(36, 24, 3.5, h - 48);
-
-  // Front windshield
-  rrect(ctx, 17, 12, 22, 11, 4);
-  ctx.fillStyle = '#0f172a';
-  ctx.fill();
-
-  // Articulation joints / roof vents
-  ctx.fillStyle = '#334155';
-  for (const y of joints) ctx.fillRect(15, y, 26, 3.5);
-
-  return ctx.getImageData(0, 0, 56, h);
-}
-
-/** Register static 2x retina sprites onto MapLibre (vehicle models + POI icons). */
 export function registerAllSprites(map: MLMap) {
-  const add = (id: string, img: ImageData, sdf = false) => {
-    if (!map.hasImage(id)) map.addImage(id, img, { sdf, pixelRatio: 2 });
-  };
+  if (!map.hasImage('veh-arrow')) dynamicSpriteQueues.set(map, []);
+  const add = (id: string, img: ImageData, sdf = false) => { if (!map.hasImage(id)) map.addImage(id, img, { sdf, pixelRatio: 2 }); };
+  const arrow = mk(42, 42);
+  arrow.beginPath(); arrow.moveTo(21, 4); arrow.lineTo(35, 34); arrow.lineTo(21, 27.5); arrow.lineTo(7, 34); arrow.closePath();
+  arrow.fillStyle = '#fff'; arrow.fill(); arrow.lineWidth = 2.2; arrow.strokeStyle = 'rgba(15,23,42,0.45)'; arrow.stroke();
+  add('veh-arrow', snap(arrow), true);
+  add('model-bus', vehicle(98, '#f8fafc', '#1e293b', '#f59e0b', [44]));
+  add('model-tram', vehicle(132, '#f8fafc', '#065f46', '#10b981', [45, 84]));
+  add('model-ice', vehicle(152, '#fff', '#334155', '#dc2626', [], true));
+  add('model-regio', vehicle(136, '#dc2626', '#7f1d1d', '#e2e8f0', [66]));
+  add('model-coach', vehicle(102, '#65a30d', '#365314', '#bef264'));
 
-  // Directional SDF chevron (< zoom 13.6)
-  {
-    const [, ctx] = makeCanvas(44, 44);
-    ctx.beginPath();
-    ctx.moveTo(22, 4);
-    ctx.lineTo(36, 36);
-    ctx.lineTo(22, 29);
-    ctx.lineTo(8, 36);
-    ctx.closePath();
-    ctx.fillStyle = '#ffffff';
-    ctx.fill();
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = 'rgba(15,23,42,0.45)';
-    ctx.stroke();
-    add('veh-arrow', ctx.getImageData(0, 0, 44, 44), true);
-  }
+  const pl = mk(42, 42);
+  pl.fillStyle = '#fff'; pl.strokeStyle = 'rgba(15,23,42,0.5)'; pl.lineWidth = 1.8;
+  pl.beginPath(); pl.moveTo(21, 4); pl.lineTo(25, 15); pl.lineTo(38, 21); pl.lineTo(38, 26); pl.lineTo(25, 23); pl.lineTo(24, 33);
+  pl.lineTo(29, 37); pl.lineTo(29, 40); pl.lineTo(21, 37); pl.lineTo(13, 40); pl.lineTo(13, 37); pl.lineTo(18, 33);
+  pl.lineTo(17, 23); pl.lineTo(4, 26); pl.lineTo(4, 21); pl.lineTo(17, 15); pl.closePath(); pl.fill(); pl.stroke();
+  add('plane-icon', snap(pl), true);
 
-  // Zoomed-in top-down vehicle models
-  add('model-bus', drawVehicleModel(100, '#f8fafc', '#1e293b', '#f59e0b', [44]));
-  add('model-tram', drawVehicleModel(136, '#f8fafc', '#065f46', '#10b981', [46, 86]));
-  add('model-ice', drawVehicleModel(156, '#ffffff', '#334155', '#dc2626', [], true));
-  add('model-regio', drawVehicleModel(140, '#dc2626', '#7f1d1d', '#e2e8f0', [68]));
-  add('model-coach', drawVehicleModel(104, '#65a30d', '#365314', '#bef264'));
+  const hl = mk(48, 48);
+  hl.strokeStyle = '#dc2626'; hl.lineWidth = 3; hl.beginPath(); hl.moveTo(8, 8); hl.lineTo(40, 40); hl.moveTo(40, 8); hl.lineTo(8, 40); hl.stroke();
+  rr(hl, 17, 12, 14, 24, 7); hl.fillStyle = '#dc2626'; hl.fill(); hl.strokeStyle = '#fff'; hl.lineWidth = 2; hl.stroke();
+  add('heli-icon', snap(hl));
 
-  // Aircraft & rescue helicopter
-  {
-    const [, ctx] = makeCanvas(44, 44);
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = 'rgba(15,23,42,0.5)';
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(22, 4); ctx.lineTo(26, 16); ctx.lineTo(40, 22); ctx.lineTo(40, 27);
-    ctx.lineTo(26, 24); ctx.lineTo(25, 35); ctx.lineTo(31, 39); ctx.lineTo(31, 42);
-    ctx.lineTo(22, 39); ctx.lineTo(13, 42); ctx.lineTo(13, 39); ctx.lineTo(19, 35);
-    ctx.lineTo(18, 24); ctx.lineTo(4, 27); ctx.lineTo(4, 22); ctx.lineTo(18, 16);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    add('plane-icon', ctx.getImageData(0, 0, 44, 44), true);
-  }
-  {
-    const [, ctx] = makeCanvas(52, 52);
-    ctx.strokeStyle = '#dc2626';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(9, 9); ctx.lineTo(43, 43); ctx.moveTo(43, 9); ctx.lineTo(9, 43);
-    ctx.stroke();
-    rrect(ctx, 19, 14, 14, 24, 7);
-    ctx.fillStyle = '#dc2626';
-    ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    add('heli-icon', ctx.getImageData(0, 0, 52, 52));
-  }
-
-  // POI badges
-  add('pin-ev', drawBadge('#059669', (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(33, 15); ctx.lineTo(21, 32); ctx.lineTo(29, 32); ctx.lineTo(26, 45);
-    ctx.lineTo(39, 27); ctx.lineTo(31, 27); ctx.closePath(); ctx.fill();
-  }));
-  add('pin-sharing', drawBadge('#0d9488', (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    rrect(ctx, 17, 24, 26, 13, 5); ctx.fill();
-    rrect(ctx, 21, 17, 18, 9, 4); ctx.fill();
-    ctx.fillStyle = '#0d9488';
-    ctx.beginPath(); ctx.arc(23, 37, 3.2, 0, Math.PI * 2); ctx.arc(37, 37, 3.2, 0, Math.PI * 2); ctx.fill();
-  }));
-  add('pin-bike', drawBadge('#0284c7', (ctx) => {
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.8;
-    ctx.beginPath(); ctx.arc(21, 36, 6.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(39, 36, 6.5, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(21, 36); ctx.lineTo(30, 23); ctx.lineTo(39, 36); ctx.stroke();
-  }));
-  add('pin-water', drawBadge('#0891b2', (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(30, 15); ctx.quadraticCurveTo(41, 30, 41, 36);
-    ctx.arc(30, 36, 11, 0, Math.PI); ctx.quadraticCurveTo(19, 30, 30, 15); ctx.fill();
-  }));
-  add('pin-air', drawBadge('#10b981', (ctx) => {
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.lineCap = 'round';
-    for (const y of [22, 30, 38]) {
-      ctx.beginPath(); ctx.moveTo(18, y); ctx.lineTo(y === 30 ? 42 : 36, y); ctx.stroke();
-    }
-  }));
-  add('pin-odl', drawBadge('#4f46e5', (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(30, 30, 3.5, 0, Math.PI * 2); ctx.fill();
-    for (const deg of [30, 150, 270]) {
-      ctx.beginPath(); ctx.moveTo(30, 30);
-      ctx.arc(30, 30, 14, ((deg - 24) * Math.PI) / 180, ((deg + 24) * Math.PI) / 180);
-      ctx.closePath(); ctx.fill();
-    }
-  }));
-  const warn = (bg: string) => drawBadge(bg, (ctx) => {
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.moveTo(30, 15); ctx.lineTo(44, 42); ctx.lineTo(16, 42); ctx.closePath(); ctx.fill();
-    ctx.fillStyle = bg; ctx.fillRect(28.5, 24, 3, 9);
-    ctx.beginPath(); ctx.arc(30, 37.5, 1.8, 0, Math.PI * 2); ctx.fill();
-  });
+  add('pin-ev', badge('#059669', (c) => { c.beginPath(); c.moveTo(31, 14); c.lineTo(20, 30); c.lineTo(27, 30); c.lineTo(24, 42); c.lineTo(36, 25); c.lineTo(29, 25); c.closePath(); c.fill(); }));
+  add('pin-sharing', badge('#0d9488', (c) => { rr(c, 16, 23, 24, 12, 4); c.fill(); rr(c, 20, 16, 16, 8, 3); c.fill(); c.fillStyle = '#0d9488'; c.beginPath(); c.arc(22, 35, 2.8, 0, 7); c.arc(34, 35, 2.8, 0, 7); c.fill(); }));
+  add('pin-bike', badge('#0284c7', (c) => { c.lineWidth = 2.6; c.beginPath(); c.arc(20, 34, 6, 0, 7); c.stroke(); c.beginPath(); c.arc(36, 34, 6, 0, 7); c.stroke(); c.beginPath(); c.moveTo(20, 34); c.lineTo(28, 22); c.lineTo(36, 34); c.stroke(); }));
+  add('pin-water', badge('#0891b2', (c) => { c.beginPath(); c.moveTo(28, 14); c.quadraticCurveTo(38, 28, 38, 34); c.arc(28, 34, 10, 0, Math.PI); c.quadraticCurveTo(18, 28, 28, 14); c.fill(); }));
+  add('pin-air', badge('#10b981', (c) => { c.lineWidth = 2.8; c.lineCap = 'round'; for (const y of [21, 28, 35]) { c.beginPath(); c.moveTo(17, y); c.lineTo(y === 28 ? 39 : 34, y); c.stroke(); } }));
+  add('pin-odl', badge('#4f46e5', (c) => { c.beginPath(); c.arc(28, 28, 3.2, 0, 7); c.fill(); for (const d of [30, 150, 270]) { c.beginPath(); c.moveTo(28, 28); c.arc(28, 28, 13, ((d - 24) * Math.PI) / 180, ((d + 24) * Math.PI) / 180); c.closePath(); c.fill(); } }));
+  const warn = (bg: string) => badge(bg, (c) => { c.beginPath(); c.moveTo(28, 14); c.lineTo(41, 39); c.lineTo(15, 39); c.closePath(); c.fill(); c.fillStyle = bg; c.fillRect(26.6, 22, 2.8, 8.5); c.beginPath(); c.arc(28, 34.5, 1.7, 0, 7); c.fill(); });
   add('pin-roadwork', warn('#d97706'));
   add('pin-closure', warn('#e11d48'));
-  add('pin-iot', drawBadge('#0f766e', (ctx) => {
-    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
-    ctx.beginPath(); ctx.arc(30, 30, 4.5, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(30, 30, 11, -0.8, 0.8); ctx.stroke();
-    ctx.beginPath(); ctx.arc(30, 30, 11, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
-  }));
+  add('pin-iot', badge('#0f766e', (c) => { c.lineWidth = 2.5; c.beginPath(); c.arc(28, 28, 4, 0, 7); c.fill(); c.beginPath(); c.arc(28, 28, 10, -0.8, 0.8); c.stroke(); c.beginPath(); c.arc(28, 28, 10, Math.PI - 0.8, Math.PI + 0.8); c.stroke(); }));
 }
 
-const VEHICLE_DIMS: Record<VehicleMode, { lenM: number; widM: number; heightM: number; roofH: number }> = {
-  bus: { lenM: 13, widM: 2.8, heightM: 3.3, roofH: 3.85 },
-  tram: { lenM: 30, widM: 2.6, heightM: 3.5, roofH: 4.1 },
-  regional_rail: { lenM: 44, widM: 3.1, heightM: 4.0, roofH: 4.6 },
-  highspeed_rail: { lenM: 64, widM: 3.1, heightM: 3.9, roofH: 4.4 },
-  coach: { lenM: 14, widM: 2.8, heightM: 3.8, roofH: 4.2 },
-};
-
-/** Oriented real-world 3D extruded polygons (chassis + roof deck) for MapLibre native GPU fill-extrusion. */
 export function buildVehicle3DFeatures(vehicles: InterpolatedVehicle[]): GeoJSON.Feature<GeoJSON.Polygon>[] {
-  const M_PER_LAT = 111_195;
-  const M_PER_LON = 73_820;
+  const M_LAT = 111_195, M_LON = 73_820;
   const out: GeoJSON.Feature<GeoJSON.Polygon>[] = [];
   for (const v of vehicles) {
     const d = VEHICLE_DIMS[v.mode];
-    const rad = (v.bearing * Math.PI) / 180;
-    const sinB = Math.sin(rad);
-    const cosB = Math.cos(rad);
+    const rad = (v.bearing * Math.PI) / 180, sinB = Math.sin(rad), cosB = Math.cos(rad);
     const rect = (hl: number, hw: number): [number, number][] =>
-      [
-        [hl, -hw], [hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw],
-      ].map(([f, r]) => [v.lon + (f * sinB + r * cosB) / M_PER_LON, v.lat + (f * cosB - r * sinB) / M_PER_LAT]);
-
+      ([[hl, -hw], [hl, hw], [-hl, hw], [-hl, -hw], [hl, -hw]] as const).map(([f, r]) => [v.lon + (f * sinB + r * cosB) / M_LON, v.lat + (f * cosB - r * sinB) / M_LAT]);
     out.push(
-      {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [rect(d.lenM / 2, d.widM / 2)] },
-        properties: { id: v.id, color: v.mode === 'highspeed_rail' || v.mode === 'bus' ? '#f8fafc' : v.color, base: 0.35, height: d.heightM },
-      },
-      {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [rect(d.lenM * 0.34, d.widM * 0.32)] },
-        properties: { id: v.id, color: v.mode === 'bus' ? '#f59e0b' : v.color, base: d.heightM, height: d.roofH },
-      }
+      { type: 'Feature', geometry: { type: 'Polygon', coordinates: [rect(d.l / 2, d.w / 2)] }, properties: { id: v.id, color: v.mode === 'highspeed_rail' || v.mode === 'bus' ? '#f8fafc' : v.color, base: 0.35, height: d.h } },
+      { type: 'Feature', geometry: { type: 'Polygon', coordinates: [rect(d.l * 0.34, d.w * 0.32)] }, properties: { id: v.id, color: v.color, base: d.h, height: d.r } }
     );
   }
   return out;

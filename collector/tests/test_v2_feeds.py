@@ -22,7 +22,12 @@ def test_parse_bfs_odl_filters_and_sorts() -> None:
         "features": [
             {
                 "geometry": {"coordinates": [9.94, 48.47]},
-                "properties": {"id": "1", "name": "Dornstadt", "value": 0.136, "end_measure": "2026-12-13T12:00:00Z"},
+                "properties": {
+                    "id": "1",
+                    "name": "Dornstadt",
+                    "value": 0.136,
+                    "end_measure": "2026-12-13T12:00:00Z",
+                },
             },
             {
                 "geometry": {"coordinates": [9.73, 48.27]},
@@ -62,7 +67,10 @@ def test_parse_opensensemap_and_datenhub_iot() -> None:
                 "name": "UniUlm_BotGa",
                 "currentLocation": {"coordinates": [9.96, 48.42]},
                 "sensors": [
-                    {"title": "Temperatur", "lastMeasurement": {"value": "4.2", "createdAt": "2026-12-13T12:00:00Z"}},
+                    {
+                        "title": "Temperatur",
+                        "lastMeasurement": {"value": "4.2", "createdAt": "2026-12-13T12:00:00Z"},
+                    },
                     {"title": "PM2.5", "lastMeasurement": {"value": "11.4"}},
                 ],
             }
@@ -74,7 +82,12 @@ def test_parse_opensensemap_and_datenhub_iot() -> None:
 
     iot = parse_datenhub_iot(
         {
-            "kluga_temp": {"id": "parkbank-01", "temperature": 4.0, "humidity": 83, "timestamp": "2026-12-13T13:12:55"},
+            "kluga_temp": {
+                "id": "parkbank-01",
+                "temperature": 4.0,
+                "humidity": 83,
+                "timestamp": "2026-12-13T13:12:55",
+            },
             "lorapark_co2": {"co2_ppm": 409, "timestamp": "2026-12-13T13:00:00"},
         }
     )
@@ -257,4 +270,3 @@ def test_fuel_timing_forecast_switches_from_baseline_to_measured_ulm(tmp_path: P
     assert adv2["bestHour"] == 19
     assert adv2["expectedBestPrice"] == 1.709
     assert adv2["collectedDays"] >= 2
-

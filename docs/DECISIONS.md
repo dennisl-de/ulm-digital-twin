@@ -9,7 +9,7 @@
 ## ADR-002: Public GitHub Repo + Actions Cron (Parquet) for 0 € *UlmMining* Archive
 - **Date:** 2026-12-07
 - **Context:** Long-term Kriesel-style analysis requires recording live feeds continuously without paying for a managed time-series DB or hitting free-tier auto-pause limits.
-- **Decision:** Run `collector/` via GitHub Actions every 15 minutes in a public repo (unlimited free minutes), appending Zstd-compressed monthly Parquet files under `data/YYYY-MM/` plus `data/latest-summary.json`.
+- **Decision:** Run `collector/` via GitHub Actions every 15 minutes in a public repo (unlimited free minutes), appending Zstd-compressed monthly Parquet files under `data/YYYY-MM/` plus `data/analytics.json`.
 - **Consequence:** 0 €/month forever, tiny footprint (~3–5 MB/month), open dataset anyone can download with DuckDB/Polars.
 
 ## ADR-003: Honest Neu-Ulm & Sensor Gap Handling

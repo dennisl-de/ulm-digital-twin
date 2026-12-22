@@ -32,7 +32,7 @@ Two-layer 0 €/month architecture uniting **continuous open-data archiving (*Ul
 [ data/ (Git Public Repo) ] [ Vercel Free Tier (0 €) ]
   YYYY-MM/*.parquet           /        -> 2D 60-FPS Live Map + KPI Cards
   analytics.json (< 80 KB)    /zahlen  -> Interactive Time-Series Dashboard
-  civic-sensors.json, fuel.json, rail.json, latest-summary.json
+  civic-sensors.json, fuel.json, rail.json, baustellen.geojson
 ```
 
 ## 1. Layer 1 — `collector/` (UlmMining v2)

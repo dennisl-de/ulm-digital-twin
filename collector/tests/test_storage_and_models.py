@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import json
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pyarrow.parquet as pq
 
+from ulm_mining.analytics import build_analytics_payload
 from ulm_mining.models import (
     EnvironmentRecord,
     HarvestBundle,
@@ -111,7 +111,7 @@ def test_write_harvest_is_idempotent_and_zstd_compressed(tmp_path: Path) -> None
     # Writing ts1 twice must deduplicate cleanly
     write_harvest_bundle(_sample_bundle(ts1, vacant_rathaus=350), tmp_path)
     write_harvest_bundle(_sample_bundle(ts1, vacant_rathaus=340), tmp_path)
-    summary = write_harvest_bundle(_sample_bundle(ts2, vacant_rathaus=300, nu_delay=24), tmp_path)
+    counts = write_harvest_bundle(_sample_bundle(ts2, vacant_rathaus=300, nu_delay=24), tmp_path)
 
     month_dir = tmp_path / "2026-12"
     parking_tbl = pq.read_table(month_dir / "parking.parquet")
@@ -121,18 +121,19 @@ def test_write_harvest_is_idempotent_and_zstd_compressed(tmp_path: Path) -> None
     assert parking_tbl.num_rows == 4  # 2 timestamps * 2 garages (deduped!)
     assert transit_tbl.num_rows == 4  # 2 timestamps * 2 hubs
     assert env_tbl.num_rows == 2
+    assert counts == {"parkingRows": 2, "transitRows": 2, "environmentRows": 1}
 
-    # Check latest-summary.json content
-    summary_file = tmp_path / "latest-summary.json"
-    assert summary_file.exists()
-    loaded = json.loads(summary_file.read_text(encoding="utf-8"))
-    assert loaded["archiveStats"]["totalSnapshots"] == 2
-    assert loaded["archiveStats"]["totalParquetBytes"] > 0
-    assert loaded["swuMining"]["ulm"]["avgDelaySec"] == 45.0
-    assert loaded["swuMining"]["ulm"]["busAvgDelaySec"] == 62.0
-    assert loaded["swuMining"]["neuUlm"]["avgDelaySec"] == 18.0  # mean(12, 24)
-    assert len(loaded["recentTimeline"]) == 2
-    assert summary["parkingMining"][0]["samples"] == 2
+    for name in ("parking.parquet", "transit.parquet", "environment.parquet"):
+        meta = pq.ParquetFile(month_dir / name).metadata
+        assert meta.row_group(0).column(0).compression == "ZSTD"
+
+    assert not (tmp_path / "latest-summary.json").exists()
+    archive = build_analytics_payload(tmp_path, ts2)["archive"]
+    assert archive["totalSnapshots"] == 2
+    assert archive["rowCounts"]["parking"] == 4
+    assert archive["rowCounts"]["transit"] == 4
+    assert archive["rowCounts"]["environment"] == 2
+    assert archive["totalParquetBytes"] > 0
 
 
 def test_partial_outage_bundle_writes_without_crashing(tmp_path: Path) -> None:
@@ -144,7 +145,12 @@ def test_partial_outage_bundle_writes_without_crashing(tmp_path: Path) -> None:
         environment=EnvironmentRecord(snapshot_ts_utc=ts),
         feed_status={"parking": "error", "transit": "error", "weather": "error"},
     )
-    summary = write_harvest_bundle(bundle, tmp_path)
-    assert summary["archiveStats"]["totalSnapshots"] == 1
-    assert summary["archiveStats"]["parkingRows"] == 0
-    assert summary["swuMining"]["ulm"]["avgDelaySec"] is None
+    counts = write_harvest_bundle(bundle, tmp_path)
+    assert counts == {"parkingRows": 0, "transitRows": 0, "environmentRows": 1}
+    assert not (tmp_path / "latest-summary.json").exists()
+    assert pq.read_table(tmp_path / "2026-12" / "environment.parquet").num_rows == 1
+    assert not (tmp_path / "2026-12" / "parking.parquet").exists()
+    assert not (tmp_path / "2026-12" / "transit.parquet").exists()
+    archive = build_analytics_payload(tmp_path, ts)["archive"]
+    assert archive["totalSnapshots"] == 1
+    assert archive["rowCounts"]["parking"] == 0
