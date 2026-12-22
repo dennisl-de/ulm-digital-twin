@@ -1,21 +1,33 @@
-"""Idempotent Zstd Parquet archive writer & compact JSON summary generator."""
+"""Idempotent Zstd Parquet archive writers and shared snapshot storage helpers."""
 
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+import math
+import re
+import xml.etree.ElementTree as ET
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from tempfile import NamedTemporaryFile
+from typing import TYPE_CHECKING, Any
+from zoneinfo import ZoneInfo
 
+import httpx
 import pyarrow as pa
 import pyarrow.parquet as pq
 
 from ulm_mining.models import HarvestBundle
 
+if TYPE_CHECKING:
+    from ulm_mining.roadworks import RoadworkRecord
+
+BERLIN = ZoneInfo("Europe/Berlin")
+USER_AGENT = "UlmMining/2.0 (+https://github.com/dennisl-de/ulm-digital-twin)"
+_UNSAFE_XML_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
+TS = ("snapshot_ts_utc", pa.timestamp("us", tz="UTC"))
 PARKING_SCHEMA = pa.schema(
     [
-        ("snapshot_ts_utc", pa.timestamp("us", tz="UTC")),
+        TS,
         ("garage_id", pa.string()),
         ("name", pa.string()),
         ("source", pa.string()),
@@ -27,10 +39,9 @@ PARKING_SCHEMA = pa.schema(
         ("is_stale", pa.bool_()),
     ]
 )
-
 TRANSIT_SCHEMA = pa.schema(
     [
-        ("snapshot_ts_utc", pa.timestamp("us", tz="UTC")),
+        TS,
         ("stop_number", pa.int32()),
         ("stop_code", pa.string()),
         ("stop_name", pa.string()),
@@ -45,10 +56,9 @@ TRANSIT_SCHEMA = pa.schema(
         ("delayed_over_2m", pa.int16()),
     ]
 )
-
 ENVIRONMENT_SCHEMA = pa.schema(
     [
-        ("snapshot_ts_utc", pa.timestamp("us", tz="UTC")),
+        TS,
         ("temp_c", pa.float32()),
         ("condition", pa.string()),
         ("precipitation_mm", pa.float32()),
@@ -70,42 +80,111 @@ ENVIRONMENT_SCHEMA = pa.schema(
         ("a7_a8_warnings", pa.int16()),
     ]
 )
+ROADWORKS_SCHEMA = pa.schema(
+    [
+        ("date", pa.date32()),
+        ("total_count", pa.int32()),
+        ("closure_count", pa.int32()),
+        ("major_count", pa.int32()),
+        ("bw_count", pa.int32()),
+        ("by_count", pa.int32()),
+    ]
+)
+BBOX = {"lat_min": 48.33, "lat_max": 48.46, "lon_min": 9.88, "lon_max": 10.10}
+
+
+def safe_float(val: Any) -> float | None:
+    """Convert value to a finite float, rejecting bool, NaN, Inf, and non-numeric input."""
+    if val is None or isinstance(val, bool):
+        return None
+    try:
+        parsed = float(val)
+    except (TypeError, ValueError):
+        return None
+    return parsed if math.isfinite(parsed) else None
+
+
+def reject_unsafe_xml(head: bytes | str) -> None:
+    """Reject XML containing DOCTYPE or ENTITY declarations."""
+    if isinstance(head, str):
+        text = head
+    elif head.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
+        text = head.decode("utf-32", errors="ignore")
+    elif head.startswith((b"\xff\xfe", b"\xfe\xff")):
+        text = head.decode("utf-16", errors="ignore")
+    else:
+        text = head.decode("utf-8", errors="ignore")
+    if _UNSAFE_XML_RE.search(text):
+        raise ValueError("Unsafe XML declaration (DOCTYPE/ENTITY) rejected")
+    if (
+        isinstance(head, bytes)
+        and b"\x00" in head
+        and _UNSAFE_XML_RE.search(head.replace(b"\x00", b"").decode("latin-1", errors="ignore"))
+    ):
+        raise ValueError("Unsafe XML declaration (DOCTYPE/ENTITY) rejected")
+
+
+def parse_safe_xml(data: bytes | str, max_bytes: int = 5_000_000) -> ET.Element:
+    """Parse XML after enforcing a byte-size limit and blocking DOCTYPE/ENTITY."""
+    byte_len = len(data.encode("utf-8")) if isinstance(data, str) else len(data)
+    if byte_len > max_bytes:
+        raise ValueError(f"XML payload exceeds limit ({byte_len} > {max_bytes} bytes)")
+    reject_unsafe_xml(data)
+    return ET.fromstring(data)
+
+
+def in_bbox(lat: float, lon: float) -> bool:
+    return BBOX["lat_min"] <= lat <= BBOX["lat_max"] and BBOX["lon_min"] <= lon <= BBOX["lon_max"]
+
+
+def detail_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(timeout=15, headers={"User-Agent": USER_AGENT})
+
+
+def write_snapshot(path: Path, payload: dict[str, Any]) -> None:
+    """Write a compact JSON snapshot atomically."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+    with NamedTemporaryFile(dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+    try:
+        temporary.write_text(data + "\n", encoding="utf-8")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def _append_dedup_parquet(
-    path: Path,
-    new_rows: list[dict[str, Any]],
-    schema: pa.Schema,
-    key_fields: tuple[str, ...],
+    path: Path, new_rows: list[dict[str, Any]], schema: pa.Schema, key_fields: tuple[str, ...]
 ) -> int:
-    """Append rows into a monthly Zstd Parquet file with deterministic key deduplication."""
+    """Append rows to a Zstd Parquet file atomically, replacing rows with identical keys."""
     if not new_rows:
         return 0
-
     path.parent.mkdir(parents=True, exist_ok=True)
     merged: dict[tuple[Any, ...], dict[str, Any]] = {}
-
     if path.exists():
-        existing_table = pq.read_table(path)
-        for row in existing_table.to_pylist():
-            key = tuple(row[k] for k in key_fields)
-            merged[key] = row
-
-    for row in new_rows:
-        key = tuple(row[k] for k in key_fields)
-        merged[key] = row
-
+        merged = {tuple(r[k] for k in key_fields): r for r in pq.read_table(path).to_pylist()}
+    merged.update({tuple(r[k] for k in key_fields): r for r in new_rows})
     ordered = sorted(merged.values(), key=lambda r: tuple(r[k] for k in key_fields))
-    table = pa.Table.from_pylist(ordered, schema=schema)
-    pq.write_table(table, path, compression="zstd", compression_level=9)
+    with NamedTemporaryFile(dir=path.parent, delete=False, suffix=".parquet") as file:
+        temporary = Path(file.name)
+    try:
+        pq.write_table(
+            pa.Table.from_pylist(ordered, schema=schema),
+            temporary,
+            compression="zstd",
+            compression_level=9,
+        )
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
     return len(ordered)
 
 
 def _read_all_parquet(data_dir: Path, filename: str) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for file_path in sorted(data_dir.glob(f"????-??/{filename}")):
-        table = pq.read_table(file_path)
-        rows.extend(table.to_pylist())
+        rows.extend(pq.read_table(file_path).to_pylist())
     return rows
 
 
@@ -113,212 +192,39 @@ def _iso(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat().replace("+00:00", "Z")
 
 
-def build_archive_summary(
-    data_dir: Path, latest_feed_status: dict[str, str] | None = None
-) -> dict[str, Any]:
-    """Build a compact JSON summary (<60 KB) directly consumable by the Next.js web app."""
-    parking_rows = _read_all_parquet(data_dir, "parking.parquet")
-    transit_rows = _read_all_parquet(data_dir, "transit.parquet")
-    env_rows = _read_all_parquet(data_dir, "environment.parquet")
-
-    parquet_files: list[dict[str, Any]] = []
-    total_bytes = 0
-    for fp in sorted(data_dir.glob("????-??/*.parquet")):
-        size = fp.stat().st_size
-        total_bytes += size
-        rel = fp.relative_to(data_dir).as_posix()
-        parquet_files.append({"path": rel, "bytes": size})
-
-    all_ts = sorted({r["snapshot_ts_utc"] for r in env_rows})
-    first_iso = _iso(all_ts[0]) if all_ts else None
-    last_iso = _iso(all_ts[-1]) if all_ts else None
-
-    # 1. SWU-Mining: city comparison (Ulm vs Neu-Ulm) + per-hub leaderboard
-    city_acc: dict[str, dict[str, list[float]]] = {
-        "ulm": {"punctual": [], "delay": [], "bus_delay": []},
-        "neu-ulm": {"punctual": [], "delay": [], "bus_delay": []},
-    }
-    hub_acc: dict[str, dict[str, Any]] = {}
-
-    for r in transit_rows:
-        city = r["city"]
-        if city in city_acc and r["total_departures"] > 0:
-            city_acc[city]["punctual"].append(float(r["punctual_pct"]))
-            city_acc[city]["delay"].append(float(r["avg_delay_sec"]))
-            if r["bus_avg_delay_sec"] is not None:
-                city_acc[city]["bus_delay"].append(float(r["bus_avg_delay_sec"]))
-
-        code = r["stop_code"]
-        entry = hub_acc.setdefault(
-            code,
-            {
-                "stopCode": code,
-                "stopName": r["stop_name"],
-                "city": city,
-                "samples": 0,
-                "punctualSum": 0.0,
-                "delaySum": 0.0,
-                "busDelaySum": 0.0,
-                "busSamples": 0,
-                "maxDelaySec": 0,
-            },
-        )
-        if r["total_departures"] > 0:
-            entry["samples"] += 1
-            entry["punctualSum"] += float(r["punctual_pct"])
-            entry["delaySum"] += float(r["avg_delay_sec"])
-            entry["maxDelaySec"] = max(entry["maxDelaySec"], int(r["max_delay_sec"]))
-            if r["bus_avg_delay_sec"] is not None:
-                entry["busDelaySum"] += float(r["bus_avg_delay_sec"])
-                entry["busSamples"] += 1
-
-    def _avg(vals: list[float]) -> float | None:
-        return round(sum(vals) / len(vals), 1) if vals else None
-
-    hub_ranking = []
-    for entry in hub_acc.values():
-        if entry["samples"] == 0:
-            continue
-        hub_ranking.append(
-            {
-                "stopCode": entry["stopCode"],
-                "stopName": entry["stopName"],
-                "city": entry["city"],
-                "samples": entry["samples"],
-                "avgPunctualPct": round(entry["punctualSum"] / entry["samples"], 1),
-                "avgDelaySec": round(entry["delaySum"] / entry["samples"], 1),
-                "busAvgDelaySec": (
-                    round(entry["busDelaySum"] / entry["busSamples"], 1)
-                    if entry["busSamples"] > 0
-                    else None
-                ),
-                "maxDelaySec": entry["maxDelaySec"],
-            }
-        )
-    hub_ranking.sort(key=lambda h: h["avgDelaySec"], reverse=True)
-
-    # 2. Parking-Mining: per-garage average & peak occupancy
-    garage_acc: dict[str, dict[str, Any]] = {}
-    parking_by_ts: dict[datetime, list[dict[str, Any]]] = defaultdict(list)
-    for r in parking_rows:
-        parking_by_ts[r["snapshot_ts_utc"]].append(r)
-        g = garage_acc.setdefault(
-            r["garage_id"],
-            {
-                "garageId": r["garage_id"],
-                "name": r["name"],
-                "source": r["source"],
-                "total": int(r["total"]),
-                "samples": 0,
-                "occSum": 0.0,
-                "maxOccPct": 0,
-                "minVacant": int(r["total"]),
-            },
-        )
-        g["samples"] += 1
-        g["occSum"] += float(r["occupancy_pct"])
-        g["maxOccPct"] = max(g["maxOccPct"], int(r["occupancy_pct"]))
-        g["minVacant"] = min(g["minVacant"], int(r["vacant"]))
-
-    parking_ranking = [
+def write_roadwork_stats(data_dir: Path, records: list[RoadworkRecord], now: datetime) -> None:
+    day = now.astimezone(BERLIN).date()
+    unique = list({record.id: record for record in records}.values())
+    rows = [
         {
-            "garageId": g["garageId"],
-            "name": g["name"],
-            "source": g["source"],
-            "total": g["total"],
-            "samples": g["samples"],
-            "avgOccupancyPct": round(g["occSum"] / g["samples"], 1),
-            "maxOccupancyPct": g["maxOccPct"],
-            "minVacant": g["minVacant"],
+            "date": day,
+            "total_count": len(unique),
+            "closure_count": sum(r.severity == "closure" for r in unique),
+            "major_count": sum(r.is_major_bottleneck for r in unique),
+            "bw_count": sum(r.source == "mobidata-bw-bemas" for r in unique),
+            "by_count": sum(r.source == "mobilithek" for r in unique),
         }
-        for g in garage_acc.values()
-        if g["samples"] > 0
     ]
-    parking_ranking.sort(key=lambda g: g["avgOccupancyPct"], reverse=True)
-
-    # 3. Rolling 24h timeline (up to 96 snapshots)
-    transit_by_ts: dict[datetime, list[dict[str, Any]]] = defaultdict(list)
-    for r in transit_rows:
-        transit_by_ts[r["snapshot_ts_utc"]].append(r)
-
-    timeline = []
-    for env in env_rows[-96:]:
-        ts = env["snapshot_ts_utc"]
-        p_snap = parking_by_ts.get(ts, [])
-        t_snap = transit_by_ts.get(ts, [])
-
-        inner = [p for p in p_snap if p["source"] == "parken-in-ulm" and not p["is_stale"]]
-        open_inner = [p for p in inner if p["vacant"] > 0]
-        open_cap = sum(p["total"] for p in open_inner)
-        open_occ = sum(p["total"] - p["vacant"] for p in open_inner)
-        occ_pct = round((open_occ / open_cap) * 100) if open_cap > 0 else None
-
-        active_hubs = [t for t in t_snap if t["total_departures"] > 0]
-        bus_hubs = [t for t in active_hubs if t["bus_avg_delay_sec"] is not None]
-
-        timeline.append(
-            {
-                "timestampIso": _iso(ts),
-                "totalVacant": sum(p["vacant"] for p in p_snap) if p_snap else None,
-                "openOccupancyPct": occ_pct,
-                "avgDelaySec": (
-                    round(sum(t["avg_delay_sec"] for t in active_hubs) / len(active_hubs), 1)
-                    if active_hubs
-                    else None
-                ),
-                "busAvgDelaySec": (
-                    round(sum(t["bus_avg_delay_sec"] for t in bus_hubs) / len(bus_hubs), 1)
-                    if bus_hubs
-                    else None
-                ),
-                "tempC": round(float(env["temp_c"]), 1) if env["temp_c"] is not None else None,
-                "roadSurfaceTempC": (
-                    round(float(env["road_surface_temp_c"]), 1)
-                    if env["road_surface_temp_c"] is not None
-                    else None
-                ),
-                "pm25Mean": (
-                    round(float(env["pm25_mean"]), 1) if env["pm25_mean"] is not None else None
-                ),
-                "lhpMaxClass": env["lhp_max_class"],
-            }
-        )
-
-    return {
-        "generatedAtIso": _iso(datetime.now(UTC)),
-        "archiveStats": {
-            "totalSnapshots": len(all_ts),
-            "parkingRows": len(parking_rows),
-            "transitRows": len(transit_rows),
-            "environmentRows": len(env_rows),
-            "firstSnapshotIso": first_iso,
-            "lastSnapshotIso": last_iso,
-            "totalParquetBytes": total_bytes,
-            "files": parquet_files,
-        },
-        "latestFeedStatus": latest_feed_status or {},
-        "swuMining": {
-            "ulm": {
-                "avgPunctualPct": _avg(city_acc["ulm"]["punctual"]),
-                "avgDelaySec": _avg(city_acc["ulm"]["delay"]),
-                "busAvgDelaySec": _avg(city_acc["ulm"]["bus_delay"]),
-            },
-            "neuUlm": {
-                "avgPunctualPct": _avg(city_acc["neu-ulm"]["punctual"]),
-                "avgDelaySec": _avg(city_acc["neu-ulm"]["delay"]),
-                "busAvgDelaySec": _avg(city_acc["neu-ulm"]["bus_delay"]),
-            },
-            "hubs": hub_ranking,
-        },
-        "parkingMining": parking_ranking,
-        "recentTimeline": timeline,
-    }
+    _append_dedup_parquet(
+        data_dir / f"{day:%Y-%m}" / "roadworks_stats.parquet", rows, ROADWORKS_SCHEMA, ("date",)
+    )
 
 
-def write_harvest_bundle(bundle: HarvestBundle, data_dir: Path) -> dict[str, Any]:
-    """Persist a HarvestBundle into monthly Zstd Parquet files and regenerate latest-summary.json."""
-    month_dir = data_dir / bundle.snapshot_ts_utc.strftime("%Y-%m")
+def archive_rows(
+    data_dir: Path,
+    name: str,
+    now: datetime,
+    rows: list[dict[str, Any]],
+    schema: pa.Schema,
+    keys: tuple[str, ...],
+) -> None:
+    month = now.astimezone(UTC).strftime("%Y-%m")
+    _append_dedup_parquet(data_dir / month / f"{name}.parquet", rows, schema, keys)
 
+
+def write_harvest_bundle(bundle: HarvestBundle, data_dir: Path) -> dict[str, int]:
+    """Persist a HarvestBundle into monthly Zstd Parquet files."""
+    month_dir = data_dir / bundle.snapshot_ts_utc.astimezone(UTC).strftime("%Y-%m")
     _append_dedup_parquet(
         month_dir / "parking.parquet",
         [r.model_dump() for r in bundle.parking],
@@ -337,12 +243,8 @@ def write_harvest_bundle(bundle: HarvestBundle, data_dir: Path) -> dict[str, Any
         ENVIRONMENT_SCHEMA,
         ("snapshot_ts_utc",),
     )
-
-    summary = build_archive_summary(data_dir, latest_feed_status=bundle.feed_status)
-    summary_path = data_dir / "latest-summary.json"
-    summary_path.parent.mkdir(parents=True, exist_ok=True)
-    summary_path.write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-    return summary
+    return {
+        "parkingRows": len(bundle.parking),
+        "transitRows": len(bundle.transit),
+        "environmentRows": 1,
+    }

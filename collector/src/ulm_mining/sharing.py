@@ -7,8 +7,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, NonNegativeInt
 
-from ulm_mining.regional_snapshot import BBOX, detail_client, in_bbox
-from ulm_mining.stage2_storage import write_snapshot
+from ulm_mining.storage import BBOX, detail_client, in_bbox, write_snapshot
 
 URL = "https://api.mobidata-bw.de/sharing/graphql"
 BOX = (
@@ -29,8 +28,11 @@ QUERY = f"""{{
 }}"""
 type VehicleType = Literal["car", "bike", "scooter", "cargo_bike"]
 TYPES: dict[str, VehicleType] = {
-    "CAR": "car", "BICYCLE": "bike", "CARGO_BICYCLE": "cargo_bike",
-    "SCOOTER_STANDING": "scooter", "SCOOTER_SEATED": "scooter",
+    "CAR": "car",
+    "BICYCLE": "bike",
+    "CARGO_BICYCLE": "cargo_bike",
+    "SCOOTER_STANDING": "scooter",
+    "SCOOTER_SEATED": "scooter",
 }
 
 
@@ -135,8 +137,9 @@ def parse_sharing(payload: object, now: datetime) -> SharingSnapshot:
 
     def provider(system: System, kind: VehicleType) -> Provider:
         name = system.name.label(system.id) if system.name else system.id
-        return providers.setdefault((system.id, kind),
-                                    Provider(name=name, systemId=system.id, vehicleType=kind))
+        return providers.setdefault(
+            (system.id, kind), Provider(name=name, systemId=system.id, vehicleType=kind)
+        )
 
     for vehicle in response.data.vehicles:
         kind = TYPES.get(vehicle.vehicleType.formFactor)
@@ -146,34 +149,39 @@ def parse_sharing(payload: object, now: datetime) -> SharingSnapshot:
         if vehicle.station is None:
             provider(vehicle.system, kind)
             free.add(vehicle.id)
-
     for station in response.data.stations:
         if not in_bbox(station.lat, station.lon):
             continue
         counts: dict[VehicleType, int] = defaultdict(int)
         for row in station.vehicleTypesAvailable or []:
-            kind = TYPES.get(row.vehicleType.formFactor)
-            if kind is not None:
+            if (kind := TYPES.get(row.vehicleType.formFactor)) is not None:
                 counts[kind] += row.count
         kinds = set(counts)
         for capacity in station.vehicleTypesCapacity or []:
-            kinds.update(TYPES[f.formFactor] for f in capacity.vehicleTypes if f.formFactor in TYPES)
+            kinds.update(
+                TYPES[f.formFactor] for f in capacity.vehicleTypes if f.formFactor in TYPES
+            )
         if not kinds and len(system_types[station.system.id]) == 1:
             kinds.update(system_types[station.system.id])
         for kind in sorted(kinds):
             available = counts.get(kind)
             if available is None and len(kinds) == 1:
                 available = station.numVehiclesAvailable
-            stations.append(SharingStation(
-                id=f"{station.id}:{kind}" if len(kinds) > 1 else station.id,
-                name=station.name.label(station.id), provider=provider(station.system, kind).name,
-                vehicleType=kind, lat=station.lat, lon=station.lon,
-                vehiclesAvailable=0 if station.isRenting is False else available,
-                docksAvailable=station.numDocksAvailable if len(kinds) == 1 else None,
-            ))
-
+            stations.append(
+                SharingStation(
+                    id=f"{station.id}:{kind}" if len(kinds) > 1 else station.id,
+                    name=station.name.label(station.id),
+                    provider=provider(station.system, kind).name,
+                    vehicleType=kind,
+                    lat=station.lat,
+                    lon=station.lon,
+                    vehiclesAvailable=0 if station.isRenting is False else available,
+                    docksAvailable=station.numDocksAvailable if len(kinds) == 1 else None,
+                )
+            )
     return SharingSnapshot(
-        updatedAt=now, status="ok" if stations or free else "empty",
+        updatedAt=now,
+        status="ok" if stations or free else "empty",
         providers=sorted(providers.values(), key=lambda row: (row.systemId, row.vehicleType)),
         stations=sorted(stations, key=lambda row: row.id),
         freeFloatingCount=len(free),

@@ -6,10 +6,11 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field, NonNegativeFloat, NonNegativeInt
 
-from ulm_mining.regional_snapshot import BBOX, detail_client, in_bbox
-from ulm_mining.stage2_storage import write_snapshot
+from ulm_mining.storage import BBOX, detail_client, in_bbox, write_snapshot
 
 URL = "https://api.mobidata-bw.de/ocpdb/api/public/v1/locations"
+MAX_PAGES = 50
+MAX_LOCATIONS = 50_000
 
 
 class Coordinates(BaseModel):
@@ -81,40 +82,52 @@ def aggregate_locations(items: list[Location], now: datetime) -> ChargerSnapshot
         if not in_bbox(lat, lon):
             continue
         evses = location.evses
-        available = sum(evse.status == "AVAILABLE" for evse in evses)
-        occupied = sum(evse.status in {"CHARGING", "OCCUPIED", "RESERVED"} for evse in evses)
-        broken = sum(evse.status in {"OUTOFORDER", "INOPERATIVE"} for evse in evses)
+        available = sum(e.status == "AVAILABLE" for e in evses)
+        occupied = sum(e.status in {"CHARGING", "OCCUPIED", "RESERVED"} for e in evses)
+        broken = sum(e.status in {"OUTOFORDER", "INOPERATIVE"} for e in evses)
         powers = [
-            power / 1000 if power > 1000 else power
-            for evse in evses for connector in evse.connectors
-            if (power := connector.max_electric_power) is not None
+            p / 1000 if p > 1000 else p
+            for e in evses
+            for c in e.connectors
+            if (p := c.max_electric_power) is not None
         ]
         locations[location.id] = ChargerLocation(
-            id=location.id, name=location.name, operator=location.operator.name
-            if location.operator else None, address=location.address, city=location.city,
-            lat=lat, lon=lon, lastUpdated=location.last_updated,
-            availableCount=available, occupiedCount=occupied, outOfOrderCount=broken,
-            unknownCount=len(evses) - available - occupied - broken, totalEvses=len(evses),
+            id=location.id,
+            name=location.name,
+            operator=location.operator.name if location.operator else None,
+            address=location.address,
+            city=location.city,
+            lat=lat,
+            lon=lon,
+            lastUpdated=location.last_updated,
+            availableCount=available,
+            occupiedCount=occupied,
+            outOfOrderCount=broken,
+            unknownCount=len(evses) - available - occupied - broken,
+            totalEvses=len(evses),
             maxPowerKw=round(max(powers), 1) if powers else None,
         )
     rows = sorted(locations.values(), key=lambda row: row.id)
     return ChargerSnapshot(
-        updatedAt=now, locations=rows, totalLocations=len(rows),
-        totalEvses=sum(row.totalEvses for row in rows),
-        availableEvses=sum(row.availableCount for row in rows),
-        occupiedEvses=sum(row.occupiedCount for row in rows),
+        updatedAt=now,
+        locations=rows,
+        totalLocations=len(rows),
+        totalEvses=sum(r.totalEvses for r in rows),
+        availableEvses=sum(r.availableCount for r in rows),
+        occupiedEvses=sum(r.occupiedCount for r in rows),
     )
 
 
 async def write_ev_chargers(data_dir: Path, now: datetime) -> int:
-    offset = 0
-    locations: list[Location] = []
+    offset, locations = 0, []
     async with detail_client() as client:
-        while True:
+        for _ in range(MAX_PAGES):
             response = await client.get(URL, params={**BBOX, "limit": 1000, "offset": offset})
             response.raise_for_status()
             page = LocationPage.model_validate_json(response.content)
             locations.extend(page.items)
+            if len(locations) > MAX_LOCATIONS:
+                raise ValueError(f"OCPDB response exceeded location cap ({MAX_LOCATIONS})")
             if page.next_offset is None:
                 if offset + len(page.items) < page.total_count:
                     raise ValueError("OCPDB ended pagination before total_count")
@@ -122,7 +135,8 @@ async def write_ev_chargers(data_dir: Path, now: datetime) -> int:
             if page.next_offset <= offset or not page.items:
                 raise ValueError("OCPDB pagination did not advance")
             offset = page.next_offset
-
+        else:
+            raise ValueError(f"OCPDB pagination exceeded page cap ({MAX_PAGES})")
     snapshot = aggregate_locations(locations, now)
     payload = snapshot.model_dump(mode="json")
     # Omit per-location zero counters and null optional metadata; the web schema restores them.

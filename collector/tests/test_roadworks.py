@@ -181,9 +181,9 @@ def test_lane_closure_and_zero_capacity_are_closure() -> None:
     open_carriageway_restriction = parse_roadworks_stream(
         [_document(_situation(capacity="1670.0", lane="allLanesCompleteCarriageway"))]
     )[0]
-    restriction = parse_roadworks_stream(
-        [_document(_situation(capacity="1550.0", lane="lane2"))]
-    )[0]
+    restriction = parse_roadworks_stream([_document(_situation(capacity="1550.0", lane="lane2"))])[
+        0
+    ]
 
     assert closure_by_lane_no_cap.severity == "closure"
     assert closure_by_capacity.severity == "closure"
