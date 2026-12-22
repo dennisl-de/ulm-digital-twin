@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { readDataJson, withServerCache } from '@/lib/cache';
+import { fetchJson, readDataJson, withServerCache } from '@/lib/cache';
 import type {
   AnalyticsPayload,
   ChargingStationItem,
@@ -27,21 +27,8 @@ const ULM_GARAGE_COORDS: Record<string, [number, number]> = {
 };
 
 const staticGarage = (id: string, name: string, lat: number, lon: number, total: number): ParkingGarageItem => ({
-  id,
-  name,
-  city: 'neu-ulm',
-  lat,
-  lon,
-  total,
-  vacant: null,
-  occupancyPct: null,
-  status: 'static',
-  isLive: false,
-  ageMinutes: null,
-  deltaVacantPerHour: null,
-  forecastNextHourPct: null,
-  daysCollected: 0,
-  sparklinePct: [],
+  id, name, city: 'neu-ulm', lat, lon, total, vacant: null, occupancyPct: null, status: 'static',
+  isLive: false, ageMinutes: null, deltaVacantPerHour: null, forecastNextHourPct: null, daysCollected: 0, sparklinePct: [],
 });
 
 const NEU_ULM_STATIC_GARAGES: ParkingGarageItem[] = [
@@ -52,66 +39,198 @@ const NEU_ULM_STATIC_GARAGES: ParkingGarageItem[] = [
   staticGarage('nu-ratiopharm', 'ratiopharm arena Parkplatz', 48.3827, 9.9854, 1200),
 ];
 
+const BERLIN_PARTS_FMT = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Europe/Berlin',
+  hourCycle: 'h23',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+});
+
+function berlinOffsetMs(utcMs: number): number {
+  const parts = BERLIN_PARTS_FMT.formatToParts(new Date(utcMs));
+  const get = (type: Intl.DateTimeFormatPartTypes) => Number(parts.find((p) => p.type === type)?.value ?? '0');
+  const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+/** Parse Europe/Berlin naive local timestamps (CET +01:00 / CEST +02:00) or explicit ISO strings into UTC ms. */
+export function parseBerlinTimestampMs(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) return NaN;
+  const normalized = trimmed.replace(' ', 'T');
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(normalized)) {
+    return Date.parse(normalized);
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?$/.exec(normalized);
+  if (!m) return NaN;
+  const [, yStr, moStr, dStr, hStr, miStr, sStr = '0', msStr = '0'] = m;
+  const [y, mo, d, h, mi, s, ms] = [
+    Number(yStr), Number(moStr), Number(dStr), Number(hStr),
+    Number(miStr), Number(sStr), Number(msStr.padEnd(3, '0')),
+  ];
+  const naiveUtcMs = Date.UTC(y, mo - 1, d, h, mi, s, ms);
+  const check = new Date(naiveUtcMs);
+  if (
+    check.getUTCFullYear() !== y ||
+    check.getUTCMonth() !== mo - 1 ||
+    check.getUTCDate() !== d ||
+    check.getUTCHours() !== h ||
+    check.getUTCMinutes() !== mi ||
+    check.getUTCSeconds() !== s
+  ) {
+    return NaN;
+  }
+  const firstCandidate = naiveUtcMs - berlinOffsetMs(naiveUtcMs);
+  return naiveUtcMs - berlinOffsetMs(firstCandidate);
+}
+
 const UlmParkingRespSchema = z.object({
-  result: z
-    .object({
-      facilities: z
-        .array(
-          z.object({
-            id: z.union([z.string(), z.number()]),
-            name: z.string(),
-            total_parking_spaces: z.coerce.number(),
-            vacant_parking_spaces: z.coerce.number(),
-            last_update: z.string().nullable().optional(),
-            lat: z.coerce.number().optional(),
-            lng: z.coerce.number().optional(),
-            lon: z.coerce.number().optional(),
-          })
-        )
-        .default([]),
-    })
-    .optional(),
+  result: z.object({
+    facilities: z.array(z.object({
+      id: z.union([z.string(), z.number()]),
+      name: z.string(),
+      total_parking_spaces: z.coerce.number().finite(),
+      vacant_parking_spaces: z.coerce.number().finite(),
+      last_update: z.string().nullable().optional(),
+      lat: z.coerce.number().finite().optional(),
+      lng: z.coerce.number().finite().optional(),
+      lon: z.coerce.number().finite().optional(),
+    })).default([]),
+  }).optional(),
 });
 
 const MbwParkingRespSchema = z.object({
-  items: z
-    .array(
-      z.object({
-        id: z.union([z.string(), z.number()]),
-        name: z.string(),
-        lat: z.number(),
-        lon: z.number(),
-        purpose: z.string().optional(),
-        has_realtime_data: z.boolean().optional(),
-        capacity: z.number().nullable().optional(),
-        realtime_free_capacity: z.number().nullable().optional(),
-        realtime_data_updated_at: z.string().nullable().optional(),
-      })
-    )
-    .default([]),
+  items: z.array(z.object({
+    id: z.union([z.string(), z.number()]),
+    name: z.string(),
+    lat: z.number(),
+    lon: z.number(),
+    purpose: z.string().optional(),
+    has_realtime_data: z.boolean().optional(),
+    capacity: z.number().nullable().optional(),
+    realtime_free_capacity: z.number().nullable().optional(),
+    realtime_data_updated_at: z.string().nullable().optional(),
+  })).default([]),
 });
+
+const TankerkoenigSchema = z.object({
+  ok: z.boolean(),
+  stations: z.array(z.object({
+    id: z.string(),
+    name: z.string().default('Tankstelle'),
+    brand: z.string().default(''),
+    street: z.string().default(''),
+    houseNumber: z.string().default(''),
+    place: z.string().default(''),
+    lat: z.number(),
+    lng: z.number(),
+    isOpen: z.boolean().default(false),
+    e5: z.union([z.number(), z.boolean(), z.null()]).optional(),
+    e10: z.union([z.number(), z.boolean(), z.null()]).optional(),
+    diesel: z.union([z.number(), z.boolean(), z.null()]).optional(),
+  })).default([]),
+});
+
+const FuelSnapSchema = z.object({
+  updated_at_iso: z.string(),
+  median_e5: z.number().nullable().optional(),
+  median_e10: z.number().nullable().optional(),
+  median_diesel: z.number().nullable().optional(),
+  cheapest_e5: z.number().nullable().optional(),
+  cheapest_e10: z.number().nullable().optional(),
+  cheapest_diesel: z.number().nullable().optional(),
+  stations: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    brand: z.string(),
+    street: z.string(),
+    place: z.string(),
+    lat: z.number(),
+    lon: z.number(),
+    is_open: z.boolean(),
+    e5: z.number().nullable(),
+    e10: z.number().nullable(),
+    diesel: z.number().nullable(),
+  })).default([]),
+});
+
+const EvChargersSnapSchema = z.object({
+  updatedAt: z.string().optional(),
+  locations: z.array(z.object({
+    id: z.string(),
+    operator: z.string().optional(),
+    address: z.string().optional(),
+    lat: z.number(),
+    lon: z.number(),
+    totalEvses: z.number().optional(),
+    availableCount: z.number().nullable().optional(),
+    maxPowerKw: z.number().nullable().optional(),
+  })).default([]),
+});
+
+const SharingSnapSchema = z.object({
+  updatedAt: z.string().optional(),
+  stations: z.array(z.object({
+    id: z.string(),
+    name: z.string(),
+    provider: z.string(),
+    lat: z.number(),
+    lon: z.number(),
+    vehiclesAvailable: z.number().nullable().optional(),
+  })).default([]),
+});
+
+const numPrice = (v: number | boolean | null | undefined): number | null =>
+  typeof v === 'number' && v >= 0.5 && v <= 4.0 ? Math.round(v * 1000) / 1000 : null;
+
+const median = (vals: number[]): number | null => {
+  if (!vals.length) return null;
+  const s = [...vals].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return Math.round((s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2) * 1000) / 1000;
+};
+
+type GarageHist = AnalyticsPayload['parking']['garages'][string] | undefined;
+
+const makeLiveGarage = (
+  id: string, name: string, city: 'ulm' | 'neu-ulm', lat: number, lon: number,
+  rawTotal: number, rawVacant: number, updMs: number, now: number, hist: GarageHist
+): ParkingGarageItem => {
+  const total = Math.round(rawTotal);
+  const vacant = Math.max(0, Math.min(total, Math.round(rawVacant)));
+  return {
+    id, name: name.trim(), city, lat, lon, total, vacant,
+    occupancyPct: Math.round(((total - vacant) / total) * 100),
+    status: vacant === 0 ? 'closed' : 'open',
+    isLive: true,
+    ageMinutes: Number.isFinite(updMs) ? Math.max(0, Math.round((now - updMs) / 60_000)) : null,
+    deltaVacantPerHour: hist?.deltaVacantPerHour ?? null,
+    forecastNextHourPct: hist?.forecastNextHourPct ?? null,
+    daysCollected: hist?.daysCollected ?? 0,
+    sparklinePct: hist?.sparklinePct ?? [],
+  };
+};
 
 export async function fetchParkingLayer(): Promise<LayerResponse> {
   return withServerCache('layer-parking-v22', 45_000, async () => {
     const now = Date.now();
+    const nowIso = new Date(now).toISOString();
     const [analytics, ulmRaw, mbwRaw] = await Promise.all([
       readDataJson<AnalyticsPayload>('analytics.json'),
-      fetch('https://parken-in-ulm.de/get_parking_data', {
+      fetchJson<unknown>('https://parken-in-ulm.de/get_parking_data', 7000, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: '{}',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(7000),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
-      fetch('https://api.mobidata-bw.de/park-api/api/public/v3/parking-sites?lat=48.3984&lon=9.9916&radius=6500&limit=60', {
-        headers: { Accept: 'application/json' },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(7000),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null),
+      }),
+      fetchJson<unknown>(
+        'https://api.mobidata-bw.de/park-api/api/public/v3/parking-sites?lat=48.3984&lon=9.9916&radius=6500&limit=60',
+        7000,
+        { headers: { Accept: 'application/json' } }
+      ),
     ]);
 
     const histMap = analytics?.parking.garages ?? {};
@@ -123,29 +242,13 @@ export async function fetchParkingLayer(): Promise<LayerResponse> {
       for (const f of ulmParsed.data.result?.facilities ?? []) {
         if (f.total_parking_spaces <= 0) continue;
         const id = `ulm-${f.id}`;
-        const fallback = ULM_GARAGE_COORDS[id] ?? [9.9916, 48.3984];
-        const total = Math.round(f.total_parking_spaces);
-        const vacant = Math.max(0, Math.min(total, Math.round(f.vacant_parking_spaces)));
-        const h = histMap[id];
-        const updMs = f.last_update ? Date.parse(f.last_update.replace(' ', 'T') + 'Z') : NaN;
+        const [fbLon, fbLat] = ULM_GARAGE_COORDS[id] ?? [9.9916, 48.3984];
+        const updMs = f.last_update ? parseBerlinTimestampMs(f.last_update) : NaN;
         seenNames.add(f.name.trim().toLowerCase());
-        liveGarages.push({
-          id,
-          name: f.name.trim(),
-          city: 'ulm',
-          lat: f.lat ?? fallback[1],
-          lon: f.lon ?? f.lng ?? fallback[0],
-          total,
-          vacant,
-          occupancyPct: Math.round(((total - vacant) / total) * 100),
-          status: vacant === 0 ? 'closed' : 'open',
-          isLive: true,
-          ageMinutes: Number.isFinite(updMs) ? Math.max(0, Math.round((now - updMs) / 60_000)) : null,
-          deltaVacantPerHour: h?.deltaVacantPerHour ?? null,
-          forecastNextHourPct: h?.forecastNextHourPct ?? null,
-          daysCollected: h?.daysCollected ?? 0,
-          sparklinePct: h?.sparklinePct ?? [],
-        });
+        liveGarages.push(makeLiveGarage(
+          id, f.name, 'ulm', f.lat ?? fbLat, f.lon ?? f.lng ?? fbLon,
+          f.total_parking_spaces, f.vacant_parking_spaces, updMs, now, histMap[id]
+        ));
       }
     }
 
@@ -158,87 +261,31 @@ export async function fetchParkingLayer(): Promise<LayerResponse> {
         if (seenNames.has(normName)) continue;
         seenNames.add(normName);
         const id = `mbw-${item.id}`;
-        const vacant = Math.max(0, Math.min(item.capacity, item.realtime_free_capacity));
-        const h = histMap[id];
+        const city = item.lon > 9.998 && item.lat < 48.397 ? 'neu-ulm' : 'ulm';
         const updMs = item.realtime_data_updated_at ? Date.parse(item.realtime_data_updated_at) : NaN;
-        liveGarages.push({
-          id,
-          name: item.name.trim(),
-          city: item.lon > 9.998 && item.lat < 48.397 ? 'neu-ulm' : 'ulm',
-          lat: item.lat,
-          lon: item.lon,
-          total: item.capacity,
-          vacant,
-          occupancyPct: Math.round(((item.capacity - vacant) / item.capacity) * 100),
-          status: vacant === 0 ? 'closed' : 'open',
-          isLive: true,
-          ageMinutes: Number.isFinite(updMs) ? Math.max(0, Math.round((now - updMs) / 60_000)) : null,
-          deltaVacantPerHour: h?.deltaVacantPerHour ?? null,
-          forecastNextHourPct: h?.forecastNextHourPct ?? null,
-          daysCollected: h?.daysCollected ?? 0,
-          sparklinePct: h?.sparklinePct ?? [],
-        });
+        liveGarages.push(makeLiveGarage(
+          id, item.name, city, item.lat, item.lon,
+          item.capacity, item.realtime_free_capacity, updMs, now, histMap[id]
+        ));
       }
     }
 
     return {
       layer: 'parking',
-      updatedAtIso: new Date(now).toISOString(),
-      status: liveGarages.length > 0 ? 'live' : 'cached',
+      updatedAtIso: nowIso,
+      status: liveGarages.length > 0 ? 'live' : 'error',
       meta: [
-        {
-          id: 'parking-ulm',
-          label: 'Parken in Ulm + MobiData BW',
-          status: liveGarages.length > 0 ? 'live' : 'offline',
-          count: liveGarages.length,
-          license: 'Open Data / MobiData BW',
-          updatedAtIso: new Date(now).toISOString(),
-        },
-        {
-          id: 'parking-nu',
-          label: 'Neu-Ulm Parkhäuser (keine Live-API)',
-          status: 'static',
-          count: NEU_ULM_STATIC_GARAGES.length,
-          license: 'Statischer Kapazitäts-Katalog',
-          updatedAtIso: null,
-        },
+        { id: 'parking-ulm', label: 'Parken in Ulm + MobiData BW', status: liveGarages.length > 0 ? 'live' : 'offline', count: liveGarages.length, license: 'Open Data / MobiData BW', updatedAtIso: nowIso },
+        { id: 'parking-nu', label: 'Neu-Ulm Parkhäuser (keine Live-API)', status: 'static', count: NEU_ULM_STATIC_GARAGES.length, license: 'Statischer Kapazitäts-Katalog', updatedAtIso: null },
       ],
       parking: [...liveGarages, ...NEU_ULM_STATIC_GARAGES],
     };
-  });
+  }, true, (r) => r.status !== 'error');
 }
 
-const TankerkoenigSchema = z.object({
-  ok: z.boolean(),
-  stations: z
-    .array(
-      z.object({
-        id: z.string(),
-        name: z.string().default('Tankstelle'),
-        brand: z.string().default(''),
-        street: z.string().default(''),
-        houseNumber: z.string().default(''),
-        place: z.string().default(''),
-        lat: z.number(),
-        lng: z.number(),
-        isOpen: z.boolean().default(false),
-        e5: z.union([z.number(), z.boolean(), z.null()]).optional(),
-        e10: z.union([z.number(), z.boolean(), z.null()]).optional(),
-        diesel: z.union([z.number(), z.boolean(), z.null()]).optional(),
-      })
-    )
-    .default([]),
-});
-
-const numPrice = (v: number | boolean | null | undefined): number | null =>
-  typeof v === 'number' && v >= 0.5 && v <= 4.0 ? Math.round(v * 1000) / 1000 : null;
-
-function median(vals: number[]): number | null {
-  if (!vals.length) return null;
-  const s = [...vals].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return Math.round((s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2) * 1000) / 1000;
-}
+const buildFuelMeta = (label: string, status: FeedMeta['status'], count: number, updatedAtIso: string | null): FeedMeta[] => [
+  { id: 'tankerkoenig', label, status, count, license: 'CC BY 4.0', updatedAtIso },
+];
 
 export async function fetchFuelLayer(): Promise<LayerResponse> {
   return withServerCache('layer-fuel-v22', 90_000, async () => {
@@ -248,204 +295,82 @@ export async function fetchFuelLayer(): Promise<LayerResponse> {
     const advice: Partial<Record<FuelKind, FuelAdvice | null>> = analytics?.fuel.advice ?? {};
 
     if (apiKey) {
-      try {
-        const res = await fetch(
-          `https://creativecommons.tankerkoenig.de/json/list.php?lat=48.4011&lng=9.9876&rad=8&sort=dist&type=all&apikey=${encodeURIComponent(apiKey)}`,
-          { cache: 'no-store', signal: AbortSignal.timeout(8000) }
-        );
-        if (res.ok) {
-          const parsed = TankerkoenigSchema.safeParse(await res.json());
-          if (parsed.success && parsed.data.ok) {
-            const stations: FuelStationItem[] = parsed.data.stations.map((s) => ({
-              id: s.id,
-              name: s.name.trim(),
-              brand: s.brand.trim(),
-              street: `${s.street} ${s.houseNumber}`.trim(),
-              place: s.place.trim(),
-              lat: s.lat,
-              lon: s.lng,
-              isOpen: s.isOpen,
-              e5: numPrice(s.e5),
-              e10: numPrice(s.e10),
-              diesel: numPrice(s.diesel),
-            }));
-            const open = stations.filter((s) => s.isOpen);
-            const use = open.length ? open : stations;
-            const e5s = use.map((s) => s.e5).filter((v): v is number => v !== null);
-            const e10s = use.map((s) => s.e10).filter((v): v is number => v !== null);
-            const ds = use.map((s) => s.diesel).filter((v): v is number => v !== null);
-            return {
-              layer: 'fuel',
-              updatedAtIso: nowIso,
-              status: 'live',
-              meta: [
-                {
-                  id: 'tankerkoenig',
-                  label: 'Tankerkönig Live-Spritpreise (MTS-K)',
-                  status: 'live',
-                  count: stations.length,
-                  license: 'CC BY 4.0',
-                  updatedAtIso: nowIso,
-                },
-              ],
-              fuel: {
-                medianE5: median(e5s),
-                medianE10: median(e10s),
-                medianDiesel: median(ds),
-                cheapestE5: e5s.length ? Math.min(...e5s) : null,
-                cheapestE10: e10s.length ? Math.min(...e10s) : null,
-                cheapestDiesel: ds.length ? Math.min(...ds) : null,
-                stations,
-                advice,
-              },
-            };
-          }
-        }
-      } catch {
-        // sanitized fallback to 30-min harvested snapshot
+      const raw = await fetchJson<unknown>(
+        `https://creativecommons.tankerkoenig.de/json/list.php?lat=48.4011&lng=9.9876&rad=8&sort=dist&type=all&apikey=${encodeURIComponent(apiKey)}`,
+        8000
+      );
+      const parsed = TankerkoenigSchema.safeParse(raw);
+      if (parsed.success && parsed.data.ok) {
+        const stations: FuelStationItem[] = parsed.data.stations.map((s) => ({
+          id: s.id, name: s.name.trim(), brand: s.brand.trim(),
+          street: `${s.street} ${s.houseNumber}`.trim(), place: s.place.trim(),
+          lat: s.lat, lon: s.lng, isOpen: s.isOpen,
+          e5: numPrice(s.e5), e10: numPrice(s.e10), diesel: numPrice(s.diesel),
+        }));
+        const open = stations.filter((s) => s.isOpen);
+        const pool = open.length ? open : stations;
+        const pick = (k: FuelKind) => pool.map((s) => s[k]).filter((v): v is number => v !== null);
+        const [e5s, e10s, ds] = [pick('e5'), pick('e10'), pick('diesel')];
+        return {
+          layer: 'fuel', updatedAtIso: nowIso, status: 'live',
+          meta: buildFuelMeta('Tankerkönig Live-Spritpreise (MTS-K)', 'live', stations.length, nowIso),
+          fuel: {
+            medianE5: median(e5s), medianE10: median(e10s), medianDiesel: median(ds),
+            cheapestE5: e5s.length ? Math.min(...e5s) : null,
+            cheapestE10: e10s.length ? Math.min(...e10s) : null,
+            cheapestDiesel: ds.length ? Math.min(...ds) : null,
+            stations, advice,
+          },
+        };
       }
     }
 
-    const snap = await readDataJson<{
-      updated_at_iso: string;
-      median_e5: number | null;
-      median_e10: number | null;
-      median_diesel: number | null;
-      cheapest_e5?: number | null;
-      cheapest_e10: number | null;
-      cheapest_diesel: number | null;
-      stations: Array<{
-        id: string;
-        name: string;
-        brand: string;
-        street: string;
-        place: string;
-        lat: number;
-        lon: number;
-        is_open: boolean;
-        e5: number | null;
-        e10: number | null;
-        diesel: number | null;
-      }>;
-    }>('fuel.json');
-
+    const snap = await readDataJson('fuel.json', FuelSnapSchema);
     const stations: FuelStationItem[] = (snap?.stations ?? []).map((s) => ({
-      id: s.id,
-      name: s.name,
-      brand: s.brand,
-      street: s.street,
-      place: s.place,
-      lat: s.lat,
-      lon: s.lon,
-      isOpen: s.is_open,
-      e5: s.e5,
-      e10: s.e10,
-      diesel: s.diesel,
+      id: s.id, name: s.name, brand: s.brand, street: s.street, place: s.place,
+      lat: s.lat, lon: s.lon, isOpen: s.is_open, e5: s.e5, e10: s.e10, diesel: s.diesel,
     }));
     const openE5 = stations.filter((s) => s.isOpen && s.e5 !== null).map((s) => s.e5!);
-    const hasData = stations.length > 0;
+    const status: LayerResponse['status'] = stations.length > 0 ? 'cached' : apiKey ? 'error' : 'key_required';
+    const metaStatus: FeedMeta['status'] = stations.length > 0 ? 'cached' : apiKey ? 'offline' : 'key_required';
     return {
-      layer: 'fuel',
-      updatedAtIso: snap?.updated_at_iso ?? nowIso,
-      status: hasData ? 'cached' : 'key_required',
-      meta: [
-        {
-          id: 'tankerkoenig',
-          label: 'Tankerkönig Spritpreise (MTS-K)',
-          status: hasData ? 'cached' : 'key_required',
-          count: stations.length,
-          license: 'CC BY 4.0',
-          updatedAtIso: snap?.updated_at_iso ?? null,
-        },
-      ],
+      layer: 'fuel', updatedAtIso: snap?.updated_at_iso ?? nowIso, status,
+      meta: buildFuelMeta('Tankerkönig Spritpreise (MTS-K)', metaStatus, stations.length, snap?.updated_at_iso ?? null),
       fuel: {
-        medianE5: snap?.median_e5 ?? null,
-        medianE10: snap?.median_e10 ?? null,
-        medianDiesel: snap?.median_diesel ?? null,
+        medianE5: snap?.median_e5 ?? null, medianE10: snap?.median_e10 ?? null, medianDiesel: snap?.median_diesel ?? null,
         cheapestE5: snap?.cheapest_e5 ?? (openE5.length ? Math.min(...openE5) : null),
-        cheapestE10: snap?.cheapest_e10 ?? null,
-        cheapestDiesel: snap?.cheapest_diesel ?? null,
-        stations,
-        advice,
+        cheapestE10: snap?.cheapest_e10 ?? null, cheapestDiesel: snap?.cheapest_diesel ?? null,
+        stations, advice,
       },
     };
-  });
+  }, true, (r) => r.status !== 'error');
 }
 
 export async function fetchChargingLayer(): Promise<LayerResponse> {
   return withServerCache('layer-charging-v22', 120_000, async () => {
     const nowIso = new Date().toISOString();
     const [ev, sharing] = await Promise.all([
-      readDataJson<{
-        updatedAt?: string;
-        locations?: Array<{
-          id: string;
-          operator?: string;
-          address?: string;
-          lat: number;
-          lon: number;
-          totalEvses?: number;
-          availableCount?: number;
-          maxPowerKw?: number | null;
-        }>;
-      }>('ev-chargers.json'),
-      readDataJson<{
-        updatedAt?: string;
-        stations?: Array<{ id: string; name: string; provider: string; lat: number; lon: number; vehiclesAvailable?: number }>;
-      }>('sharing.json'),
+      readDataJson('ev-chargers.json', EvChargersSnapSchema),
+      readDataJson('sharing.json', SharingSnapSchema),
     ]);
 
-    const items: ChargingStationItem[] = [
-      ...(ev?.locations ?? []).map((loc) => ({
-        id: `ev-${loc.id}`,
-        name: loc.address || loc.operator || 'Ladepunkt',
-        operator: loc.operator || 'OCPDB',
-        lat: loc.lat,
-        lon: loc.lon,
-        totalPoints: loc.totalEvses ?? 1,
-        availablePoints: typeof loc.availableCount === 'number' ? loc.availableCount : null,
-        maxKw: typeof loc.maxPowerKw === 'number' ? loc.maxPowerKw : null,
-        kind: 'ev' as const,
-      })),
-      ...(sharing?.stations ?? []).map((st) => ({
-        id: `sh-${st.id}`,
-        name: st.name,
-        operator: st.provider,
-        lat: st.lat,
-        lon: st.lon,
-        totalPoints: st.vehiclesAvailable ?? 0,
-        availablePoints: st.vehiclesAvailable ?? 0,
-        maxKw: null,
-        kind: 'sharing' as const,
-        provider: st.provider,
-      })),
-    ];
+    const evItems = (ev?.locations ?? []).map((loc): ChargingStationItem => ({
+      id: `ev-${loc.id}`, name: loc.address || loc.operator || 'Ladepunkt', operator: loc.operator || 'OCPDB',
+      lat: loc.lat, lon: loc.lon, totalPoints: loc.totalEvses ?? 1,
+      availablePoints: typeof loc.availableCount === 'number' ? loc.availableCount : null,
+      maxKw: typeof loc.maxPowerKw === 'number' ? loc.maxPowerKw : null, kind: 'ev',
+    }));
+    const shItems = (sharing?.stations ?? []).map((st): ChargingStationItem => ({
+      id: `sh-${st.id}`, name: st.name, operator: st.provider, lat: st.lat, lon: st.lon,
+      totalPoints: st.vehiclesAvailable ?? 0, availablePoints: st.vehiclesAvailable ?? 0,
+      maxKw: null, kind: 'sharing', provider: st.provider,
+    }));
+    const charging = [...evItems, ...shItems];
 
     const meta: FeedMeta[] = [
-      {
-        id: 'ocpdb',
-        label: 'MobiData BW Ladesäulen (OCPDB)',
-        status: (ev?.locations?.length ?? 0) > 0 ? 'cached' : 'offline',
-        count: ev?.locations?.length ?? 0,
-        license: 'dl-de/by-2-0',
-        updatedAtIso: ev?.updatedAt ?? null,
-      },
-      {
-        id: 'gbfs',
-        label: 'Carsharing & Sharing (GBFS)',
-        status: (sharing?.stations?.length ?? 0) > 0 ? 'cached' : 'offline',
-        count: sharing?.stations?.length ?? 0,
-        license: 'MobiData BW GBFS',
-        updatedAtIso: sharing?.updatedAt ?? null,
-      },
+      { id: 'ocpdb', label: 'MobiData BW Ladesäulen (OCPDB)', status: evItems.length ? 'cached' : 'offline', count: evItems.length, license: 'dl-de/by-2-0', updatedAtIso: ev?.updatedAt ?? null },
+      { id: 'gbfs', label: 'Carsharing & Sharing (GBFS)', status: shItems.length ? 'cached' : 'offline', count: shItems.length, license: 'MobiData BW GBFS', updatedAtIso: sharing?.updatedAt ?? null },
     ];
-
-    return {
-      layer: 'charging',
-      updatedAtIso: ev?.updatedAt ?? nowIso,
-      status: items.length > 0 ? 'cached' : 'error',
-      meta,
-      charging: items,
-    };
-  });
+    return { layer: 'charging', updatedAtIso: ev?.updatedAt ?? nowIso, status: charging.length ? 'cached' : 'error', meta, charging };
+  }, true, (r) => r.status !== 'error');
 }

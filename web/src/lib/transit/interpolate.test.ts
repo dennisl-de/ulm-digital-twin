@@ -81,4 +81,29 @@ describe('60-FPS vehicle interpolation engine', () => {
     expect(corridor[0][0]).toEqual([9.982, 48.399]);
     expect(corridor[1][1]).toEqual([9.996, 48.401]);
   });
+
+  it('extracts hub hierarchy and up to 5 sorted unique-trip departures per stop', async () => {
+    const { extractActiveStops } = await import('@/lib/transit/interpolate');
+    const now = 1_000_000;
+    const mk = (tripId: string, mode: VehicleSegment['mode'], line: string, arrOffsetMs: number): VehicleSegment => ({
+      id: `${tripId}:${arrOffsetMs}`, tripId, mode, line, color: '#059669',
+      fromName: 'Ulm Hbf', toName: 'Ulm Rathaus', depMs: now - 10_000, arrMs: now + arrOffsetMs,
+      delaySec: 0, realTime: true, coords: [[9.982, 48.399], [9.991, 48.397]],
+    });
+    const stops = extractActiveStops([
+      mk('t1', 'bus', '5', 300_000),
+      mk('t1', 'bus', '5', 180_000),
+      mk('t2', 'bus', '6', 120_000),
+      mk('t3', 'bus', '7', 60_000),
+      mk('t4', 'bus', '8', 240_000),
+      mk('t5', 'bus', '9', 360_000),
+      mk('t6', 'tram', '1', 90_000),
+    ], now);
+    const rathaus = stops.find((s) => s.shortName === 'Rathaus')!;
+    expect(rathaus.isHub).toBe(true);
+    expect(rathaus.departures).toHaveLength(5);
+    expect(rathaus.departures.map((d) => d.tripId)).toEqual(['t3', 't6', 't2', 't1', 't4']);
+    expect(rathaus.nextLine).toBe('7');
+    expect(rathaus.nextEtaSec).toBe(60);
+  });
 });
