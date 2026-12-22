@@ -1,16 +1,16 @@
 {
-  "generatedAtIso": "2026-12-22T00:54:00Z",
+  "generatedAtIso": "2026-12-22T07:12:00Z",
   "archive": {
-    "totalSnapshots": 45,
-    "totalParquetBytes": 50710,
+    "totalSnapshots": 46,
+    "totalParquetBytes": 51025,
     "firstSnapshotIso": "2026-12-07T09:02:00Z",
-    "lastSnapshotIso": "2026-12-22T00:54:00Z",
+    "lastSnapshotIso": "2026-12-22T07:12:00Z",
     "rowCounts": {
-      "parking": 582,
-      "transit": 405,
-      "environment": 45,
-      "civic": 32,
-      "fuel": 87,
+      "parking": 595,
+      "transit": 414,
+      "environment": 46,
+      "civic": 33,
+      "fuel": 116,
       "rail": 0
     },
     "files": [
@@ -20,7 +20,7 @@
       },
       {
         "path": "2026-12/civic.parquet",
-        "bytes": 4875
+        "bytes": 4918
       },
       {
         "path": "2026-12/climate.parquet",
@@ -28,15 +28,15 @@
       },
       {
         "path": "2026-12/environment.parquet",
-        "bytes": 7909
+        "bytes": 7928
       },
       {
         "path": "2026-12/fuel.parquet",
-        "bytes": 4090
+        "bytes": 4227
       },
       {
         "path": "2026-12/parking.parquet",
-        "bytes": 6001
+        "bytes": 6056
       },
       {
         "path": "2026-12/river_gauges.parquet",
@@ -48,7 +48,7 @@
       },
       {
         "path": "2026-12/transit.parquet",
-        "bytes": 7522
+        "bytes": 7583
       }
     ]
   },
@@ -57,15 +57,14 @@
       "mbw-45806": {
         "id": "mbw-45806",
         "name": "Ulm (Lehr) B10",
-        "latestVacant": 46,
+        "latestVacant": 44,
         "total": 96,
-        "latestOccupancyPct": 52,
-        "deltaVacantPerHour": 1,
+        "latestOccupancyPct": 54,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          70,
           68,
           56,
           53,
@@ -88,21 +87,21 @@
           61,
           54,
           54,
-          52
+          52,
+          54
         ]
       },
       "mbw-472": {
         "id": "mbw-472",
         "name": "Parkhaus Helmholtzstraße",
-        "latestVacant": 298,
+        "latestVacant": 162,
         "total": 540,
-        "latestOccupancyPct": 45,
-        "deltaVacantPerHour": 0,
+        "latestOccupancyPct": 70,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 15,
         "forecastMinDays": 14,
         "sparklinePct": [
-          92,
           64,
           64,
           63,
@@ -125,21 +124,21 @@
           71,
           45,
           45,
-          45
+          45,
+          70
         ]
       },
       "ulm-1": {
         "id": "ulm-1",
         "name": "Am Rathaus",
-        "latestVacant": 500,
+        "latestVacant": 410,
         "total": 558,
-        "latestOccupancyPct": 10,
-        "deltaVacantPerHour": 14,
+        "latestOccupancyPct": 27,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          100,
           97,
           22,
           16,
@@ -162,7 +161,8 @@
           54,
           98,
           17,
-          10
+          10,
+          27
         ]
       },
       "ulm-10": {
@@ -171,7 +171,7 @@
         "latestVacant": 0,
         "total": 70,
         "latestOccupancyPct": 100,
-        "deltaVacantPerHour": 0,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
@@ -205,15 +205,14 @@
       "ulm-13": {
         "id": "ulm-13",
         "name": "Sedelhöfe",
-        "latestVacant": 612,
+        "latestVacant": 570,
         "total": 676,
-        "latestOccupancyPct": 9,
-        "deltaVacantPerHour": 5,
+        "latestOccupancyPct": 16,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          38,
           39,
           16,
           12,
@@ -236,21 +235,21 @@
           21,
           45,
           12,
-          9
+          9,
+          16
         ]
       },
       "ulm-2": {
         "id": "ulm-2",
         "name": "Salzstadel",
-        "latestVacant": 389,
+        "latestVacant": 307,
         "total": 511,
-        "latestOccupancyPct": 24,
-        "deltaVacantPerHour": 4,
+        "latestOccupancyPct": 40,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          98,
           86,
           28,
           28,
@@ -273,21 +272,21 @@
           62,
           88,
           26,
-          24
+          24,
+          40
         ]
       },
       "ulm-3": {
         "id": "ulm-3",
         "name": "Deutschhaus",
-        "latestVacant": 544,
+        "latestVacant": 514,
         "total": 596,
-        "latestOccupancyPct": 9,
-        "deltaVacantPerHour": 7,
+        "latestOccupancyPct": 14,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          90,
           76,
           9,
           7,
@@ -310,21 +309,21 @@
           29,
           93,
           12,
-          9
+          9,
+          14
         ]
       },
       "ulm-4": {
         "id": "ulm-4",
         "name": "Fischerviertel",
-        "latestVacant": 296,
+        "latestVacant": 236,
         "total": 371,
-        "latestOccupancyPct": 20,
-        "deltaVacantPerHour": 6,
+        "latestOccupancyPct": 36,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          94,
           93,
           27,
           22,
@@ -347,21 +346,21 @@
           47,
           100,
           24,
-          20
+          20,
+          36
         ]
       },
       "ulm-5": {
         "id": "ulm-5",
         "name": "CCU Nord",
-        "latestVacant": 0,
+        "latestVacant": 237,
         "total": 400,
-        "latestOccupancyPct": 100,
-        "deltaVacantPerHour": 0,
+        "latestOccupancyPct": 41,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          57,
           7,
           100,
           100,
@@ -384,21 +383,21 @@
           54,
           3,
           100,
-          100
+          100,
+          41
         ]
       },
       "ulm-6": {
         "id": "ulm-6",
         "name": "CCU Süd",
-        "latestVacant": 131,
+        "latestVacant": 113,
         "total": 234,
-        "latestOccupancyPct": 44,
-        "deltaVacantPerHour": 0,
+        "latestOccupancyPct": 52,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          68,
           60,
           59,
           56,
@@ -421,21 +420,21 @@
           57,
           39,
           44,
-          44
+          44,
+          52
         ]
       },
       "ulm-7": {
         "id": "ulm-7",
         "name": "Theater",
-        "latestVacant": 29,
+        "latestVacant": 0,
         "total": 74,
-        "latestOccupancyPct": 61,
-        "deltaVacantPerHour": 0,
+        "latestOccupancyPct": 100,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          100,
           45,
           0,
           100,
@@ -458,21 +457,21 @@
           100,
           0,
           61,
-          61
+          61,
+          100
         ]
       },
       "ulm-8": {
         "id": "ulm-8",
         "name": "Am Bahnhof",
-        "latestVacant": 445,
+        "latestVacant": 396,
         "total": 551,
-        "latestOccupancyPct": 19,
-        "deltaVacantPerHour": 6,
+        "latestOccupancyPct": 28,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          73,
           83,
           30,
           21,
@@ -495,21 +494,21 @@
           31,
           89,
           22,
-          19
+          19,
+          28
         ]
       },
       "ulm-9": {
         "id": "ulm-9",
         "name": "Frauenstraße",
-        "latestVacant": 693,
+        "latestVacant": 574,
         "total": 770,
-        "latestOccupancyPct": 10,
-        "deltaVacantPerHour": 5,
+        "latestOccupancyPct": 25,
+        "deltaVacantPerHour": null,
         "forecastNextHourPct": null,
         "daysCollected": 16,
         "forecastMinDays": 14,
         "sparklinePct": [
-          76,
           72,
           13,
           12,
@@ -532,7 +531,8 @@
           37,
           65,
           12,
-          10
+          10,
+          25
         ]
       }
     },
@@ -806,69 +806,75 @@
         "vacant": 3983,
         "total": 5447,
         "occupancyPct": 27
+      },
+      {
+        "ts": "2026-12-22T07:12:00Z",
+        "vacant": 3563,
+        "total": 5447,
+        "occupancyPct": 35
       }
     ]
   },
   "transit": {
     "ulm": {
-      "avgPunctualPct": 78.5,
+      "avgPunctualPct": 78.4,
       "avgDelaySec": 54.0
     },
     "neuUlm": {
       "avgPunctualPct": 79.3,
-      "avgDelaySec": 49.0
+      "avgDelaySec": 50.0
     },
     "hubs": [
       {
         "stopCode": "WBPL",
         "stopName": "Willy-Brandt-Platz",
         "city": "ulm",
-        "samples": 38,
-        "avgPunctualPct": 84.2,
-        "avgDelaySec": 76.0,
+        "samples": 39,
+        "avgPunctualPct": 83.8,
+        "avgDelaySec": 75.0,
         "maxDelaySec": 16671
       },
       {
         "stopCode": "HONU",
         "stopName": "Hochschule Neu-Ulm",
         "city": "neu-ulm",
-        "samples": 35,
-        "avgPunctualPct": 75.0,
-        "avgDelaySec": 66.0,
+        "samples": 36,
+        "avgPunctualPct": 74.9,
+        "avgDelaySec": 67.0,
         "maxDelaySec": 886
       },
       {
         "stopCode": "ZUP",
         "stopName": "Neu-Ulm ZUP",
         "city": "neu-ulm",
-        "samples": 34,
-        "avgPunctualPct": 73.1,
-        "avgDelaySec": 63.0,
+        "samples": 35,
+        "avgPunctualPct": 73.3,
+        "avgDelaySec": 64.0,
         "maxDelaySec": 886
       },
       {
         "stopCode": "THEA",
         "stopName": "Theater",
         "city": "ulm",
-        "samples": 38,
-        "avgPunctualPct": 73.8,
-        "avgDelaySec": 62.0,
+        "samples": 39,
+        "avgPunctualPct": 73.7,
+        "avgDelaySec": 63.0,
         "maxDelaySec": 2515
       },
       {
         "stopCode": "HBF",
         "stopName": "Hauptbahnhof",
         "city": "ulm",
-        "samples": 37,
-        "avgPunctualPct": 72.7,
-        "avgDelaySec": 56.0,
+        "samples": 38,
+        "avgPunctualPct": 72.6,
+        "avgDelaySec": 57.0,
         "maxDelaySec": 771
       },
       {
         "stopCode": "EHI",
         "stopName": "Ehinger Tor",
         "city": "ulm",
-        "samples": 39,
+        "samples": 40,
         "avgPunctualPct": 78.2,
         "avgDelaySec": 53.0,
         "maxDelaySec": 2256
@@ -877,25 +883,25 @@
         "stopCode": "RATH",
         "stopName": "Rathaus Ulm",
         "city": "ulm",
-        "samples": 36,
-        "avgPunctualPct": 74.6,
-        "avgDelaySec": 50.0,
+        "samples": 37,
+        "avgPunctualPct": 74.2,
+        "avgDelaySec": 51.0,
         "maxDelaySec": 771
       },
       {
         "stopCode": "UNIS",
         "stopName": "Universität Süd",
         "city": "ulm",
-        "samples": 38,
-        "avgPunctualPct": 87.0,
-        "avgDelaySec": 25.0,
+        "samples": 39,
+        "avgPunctualPct": 87.4,
+        "avgDelaySec": 24.0,
         "maxDelaySec": 437
       },
       {
         "stopCode": "PETR",
         "stopName": "Petrusplatz (NU)",
         "city": "neu-ulm",
-        "samples": 34,
+        "samples": 35,
         "avgPunctualPct": 89.8,
         "avgDelaySec": 18.0,
         "maxDelaySec": 379
@@ -1135,6 +1141,12 @@
         "punctualPct": 89.7,
         "avgDelaySec": 16.0,
         "busDelaySec": 10.0
+      },
+      {
+        "ts": "2026-12-22T07:12:00Z",
+        "punctualPct": 76.7,
+        "avgDelaySec": 63.0,
+        "busDelaySec": 60.0
       }
     ]
   },
@@ -1634,22 +1646,33 @@
         "spotPriceEurMwh": 144.4,
         "renewablePct": null,
         "odlMeanUsv": 0.108
+      },
+      {
+        "ts": "2026-12-22T07:12:00Z",
+        "tempC": 0.0,
+        "pm25": 12.6,
+        "aqiEu": 37,
+        "paxWifi": 48,
+        "waterTempC": 3.0,
+        "spotPriceEurMwh": 205.0,
+        "renewablePct": 29.2,
+        "odlMeanUsv": 0.11
       }
     ]
   },
   "fuel": {
     "latest": {
-      "updatedAtIso": "2026-12-22T00:54:00Z",
+      "updatedAtIso": "2026-12-22T07:12:00Z",
       "stationCount": 29,
-      "openCount": 12,
+      "openCount": 28,
       "medianE10": 1.779,
       "medianE5": 1.839,
-      "medianDiesel": 2.044,
-      "cheapestE10": 1.769,
-      "cheapestE5": 1.829,
-      "cheapestDiesel": 1.999,
+      "medianDiesel": 2.029,
+      "cheapestE10": 1.759,
+      "cheapestE5": 1.819,
+      "cheapestDiesel": 1.989,
       "spreadE10Ct": 3,
-      "spreadDieselCt": 9
+      "spreadDieselCt": 8
     },
     "series": [
       {
@@ -1675,6 +1698,14 @@
         "diesel": 2.044,
         "minE10": 1.769,
         "minDiesel": 1.999
+      },
+      {
+        "ts": "2026-12-22T07:12:00Z",
+        "e10": 1.779,
+        "e5": 1.839,
+        "diesel": 2.029,
+        "minE10": 1.759,
+        "minDiesel": 1.989
       }
     ],
     "hourlyCurve": [
@@ -1684,6 +1715,13 @@
         "e5": 1.842,
         "diesel": 2.042,
         "samples": 12
+      },
+      {
+        "hour": 8,
+        "e10": 1.779,
+        "e5": 1.838,
+        "diesel": 2.031,
+        "samples": 28
       },
       {
         "hour": 23,
@@ -1705,13 +1743,57 @@
       {
         "weekday": 1,
         "label": "Di",
-        "e10": 1.782,
-        "e5": 1.842,
-        "diesel": 2.042,
-        "samples": 12
+        "e10": 1.78,
+        "e5": 1.84,
+        "diesel": 2.035,
+        "samples": 40
       }
     ],
     "cheapestOpen": [
+      {
+        "id": "2bd81d86-0f81-4209-8a96-c93b2cb89e86",
+        "name": "PIN Service-Station",
+        "brand": "PIN Service-Station",
+        "street": "Memminger Straße 182",
+        "place": "Neu-Ulm",
+        "isOpen": true,
+        "e10": 1.759,
+        "e5": 1.819,
+        "diesel": 2.019
+      },
+      {
+        "id": "e1a15081-25c1-9107-e040-0b0a3dfe563c",
+        "name": "Ulm, Keplerstr. 2",
+        "brand": "HEM",
+        "street": "Keplerstr. 2",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 1.989
+      },
+      {
+        "id": "a9a77bf4-bfc3-43f9-b51a-6606d06cad95",
+        "name": "RAN Station",
+        "brand": "RAN",
+        "street": "Blaubeurer Str. 25",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 1.989
+      },
+      {
+        "id": "e51f1110-7dc1-4f40-bd64-1495229268af",
+        "name": "RAN Station",
+        "brand": "RAN",
+        "street": "Heidenheimer Str. 77",
+        "place": "Ulm",
+        "isOpen": true,
+        "e10": 1.769,
+        "e5": 1.829,
+        "diesel": 1.989
+      },
       {
         "id": "2ff08f41-6790-4e3e-996c-156d2d6b1e88",
         "name": "RAN Station",
@@ -1721,506 +1803,497 @@
         "isOpen": true,
         "e10": 1.769,
         "e5": 1.829,
-        "diesel": 1.999
+        "diesel": 1.989
       },
       {
-        "id": "84db67bd-0766-4099-b1cd-0084f7ab936e",
-        "name": "AVIA Tankstelle",
-        "brand": "AVIA",
-        "street": "Blaubeurer Straße 32",
-        "place": "Ulm",
+        "id": "cd8ba6a6-737b-1ee4-8b93-5b23e811189e",
+        "name": "JET DORNSTADT LERCHENBERGSTR. 7",
+        "brand": "JET",
+        "street": "LERCHENBERGSTR. 7",
+        "place": "DORNSTADT",
         "isOpen": true,
-        "e10": 1.779,
-        "e5": 1.839,
+        "e10": 1.769,
+        "e5": 1.829,
         "diesel": 2.009
-      },
-      {
-        "id": "480acb9f-eaff-4806-83b7-b8c68a330269",
-        "name": "Shell Ulm Blaubeurer Str. 101",
-        "brand": "Shell",
-        "street": "Blaubeurer Str. 101",
-        "place": "Ulm",
-        "isOpen": true,
-        "e10": 1.779,
-        "e5": 1.839,
-        "diesel": 2.009
-      },
-      {
-        "id": "97c875ea-29a7-4b64-b583-370a8d93f359",
-        "name": "Esso Tankstelle",
-        "brand": "ESSO",
-        "street": "EINSTEINSTR. 2-6",
-        "place": "ULM",
-        "isOpen": true,
-        "e10": 1.779,
-        "e5": 1.839,
-        "diesel": 2.029
-      },
-      {
-        "id": "7bf9ba91-edcf-475e-9357-f87659779863",
-        "name": "AVIA Tankstelle",
-        "brand": "AVIA",
-        "street": "An der Zollbrücke 31/1",
-        "place": "Ulm",
-        "isOpen": true,
-        "e10": 1.779,
-        "e5": 1.839,
-        "diesel": 2.059
-      },
-      {
-        "id": "572be87c-f065-41c6-a436-be632825ef2a",
-        "name": "Shell Neu-ULm Europastr. 44",
-        "brand": "Shell",
-        "street": "Europastr. 44",
-        "place": "Neu-ULm",
-        "isOpen": true,
-        "e10": 1.779,
-        "e5": 1.839,
-        "diesel": 2.069
       }
     ],
     "byBrand": [
       {
-        "brand": "RAN",
+        "brand": "PIN SERVICE-STATION",
+        "count": 1,
+        "avgE10": 1.759,
+        "avgE5": 1.819,
+        "avgDiesel": 2.019
+      },
+      {
+        "brand": "HEM",
         "count": 1,
         "avgE10": 1.769,
         "avgE5": 1.829,
-        "avgDiesel": 1.999
+        "avgDiesel": 1.989
       },
       {
-        "brand": "SHELL",
+        "brand": "RAN",
+        "count": 3,
+        "avgE10": 1.769,
+        "avgE5": 1.829,
+        "avgDiesel": 1.989
+      },
+      {
+        "brand": "JET",
         "count": 2,
-        "avgE10": 1.779,
-        "avgE5": 1.839,
-        "avgDiesel": 2.039
-      },
-      {
-        "brand": "ARAL",
-        "count": 3,
-        "avgE10": 1.782,
-        "avgE5": 1.842,
-        "avgDiesel": 2.056
-      },
-      {
-        "brand": "ESSO",
-        "count": 3,
-        "avgE10": 1.786,
-        "avgE5": 1.846,
-        "avgDiesel": 2.036
+        "avgE10": 1.774,
+        "avgE5": 1.834,
+        "avgDiesel": 2.034
       },
       {
         "brand": "AVIA",
+        "count": 4,
+        "avgE10": 1.779,
+        "avgE5": 1.839,
+        "avgDiesel": 2.022
+      },
+      {
+        "brand": "SHELL",
         "count": 3,
-        "avgE10": 1.786,
-        "avgE5": 1.846,
-        "avgDiesel": 2.052
+        "avgE10": 1.779,
+        "avgE5": 1.839,
+        "avgDiesel": 2.046
+      },
+      {
+        "brand": "FREIE",
+        "count": 1,
+        "avgE10": 1.779,
+        "avgE5": 1.819,
+        "avgDiesel": 2.049
+      },
+      {
+        "brand": "ESSO",
+        "count": 6,
+        "avgE10": 1.784,
+        "avgE5": 1.844,
+        "avgDiesel": 2.034
+      },
+      {
+        "brand": "ARAL",
+        "count": 6,
+        "avgE10": 1.784,
+        "avgE5": 1.844,
+        "avgDiesel": 2.047
+      },
+      {
+        "brand": "TOTALENERGIES",
+        "count": 1,
+        "avgE10": 1.789,
+        "avgE5": 1.849,
+        "avgDiesel": 2.069
       }
     ],
     "advice": {
       "e10": {
-        "action": "soon",
-        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "action": "wait",
+        "headline": "Lieber warten — ab ~20:00 Uhr ca. 5 ct/L günstiger",
         "bestHour": 20,
         "worstHour": 7,
         "currentMedian": 1.779,
-        "currentCheapest": 1.769,
-        "expectedBestPrice": 1.755,
-        "potentialSavingsCt": 2,
-        "savingsPer50L": 1.0,
+        "currentCheapest": 1.759,
+        "expectedBestPrice": 1.727,
+        "potentialSavingsCt": 5,
+        "savingsPer50L": 2.5,
         "modelMode": "mtsk_baseline",
-        "collectedHours": 2,
+        "collectedHours": 3,
         "collectedDays": 2,
         "curve24h": [
           {
             "hour": 0,
-            "price": 1.779,
+            "price": 1.751,
             "isMeasured": false
           },
           {
             "hour": 1,
-            "price": 1.779,
+            "price": 1.751,
             "isMeasured": true
           },
           {
             "hour": 2,
-            "price": 1.779,
+            "price": 1.751,
             "isMeasured": false
           },
           {
             "hour": 3,
-            "price": 1.779,
+            "price": 1.751,
             "isMeasured": false
           },
           {
             "hour": 4,
-            "price": 1.783,
-            "isMeasured": false
-          },
-          {
-            "hour": 5,
-            "price": 1.799,
-            "isMeasured": false
-          },
-          {
-            "hour": 6,
-            "price": 1.819,
-            "isMeasured": false
-          },
-          {
-            "hour": 7,
-            "price": 1.823,
-            "isMeasured": false
-          },
-          {
-            "hour": 8,
-            "price": 1.807,
-            "isMeasured": false
-          },
-          {
-            "hour": 9,
-            "price": 1.791,
-            "isMeasured": false
-          },
-          {
-            "hour": 10,
-            "price": 1.785,
-            "isMeasured": false
-          },
-          {
-            "hour": 11,
-            "price": 1.779,
-            "isMeasured": false
-          },
-          {
-            "hour": 12,
-            "price": 1.772,
-            "isMeasured": false
-          },
-          {
-            "hour": 13,
-            "price": 1.776,
-            "isMeasured": false
-          },
-          {
-            "hour": 14,
-            "price": 1.78,
-            "isMeasured": false
-          },
-          {
-            "hour": 15,
-            "price": 1.771,
-            "isMeasured": false
-          },
-          {
-            "hour": 16,
-            "price": 1.774,
-            "isMeasured": false
-          },
-          {
-            "hour": 17,
-            "price": 1.767,
-            "isMeasured": false
-          },
-          {
-            "hour": 18,
-            "price": 1.761,
-            "isMeasured": false
-          },
-          {
-            "hour": 19,
-            "price": 1.758,
-            "isMeasured": false
-          },
-          {
-            "hour": 20,
             "price": 1.755,
             "isMeasured": false
           },
           {
-            "hour": 21,
-            "price": 1.757,
+            "hour": 5,
+            "price": 1.771,
             "isMeasured": false
           },
           {
-            "hour": 22,
+            "hour": 6,
+            "price": 1.791,
+            "isMeasured": false
+          },
+          {
+            "hour": 7,
+            "price": 1.795,
+            "isMeasured": false
+          },
+          {
+            "hour": 8,
+            "price": 1.779,
+            "isMeasured": true
+          },
+          {
+            "hour": 9,
             "price": 1.763,
             "isMeasured": false
           },
           {
+            "hour": 10,
+            "price": 1.757,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 1.751,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 1.744,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 1.748,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 1.752,
+            "isMeasured": false
+          },
+          {
+            "hour": 15,
+            "price": 1.743,
+            "isMeasured": false
+          },
+          {
+            "hour": 16,
+            "price": 1.746,
+            "isMeasured": false
+          },
+          {
+            "hour": 17,
+            "price": 1.739,
+            "isMeasured": false
+          },
+          {
+            "hour": 18,
+            "price": 1.733,
+            "isMeasured": false
+          },
+          {
+            "hour": 19,
+            "price": 1.73,
+            "isMeasured": false
+          },
+          {
+            "hour": 20,
+            "price": 1.727,
+            "isMeasured": false
+          },
+          {
+            "hour": 21,
+            "price": 1.729,
+            "isMeasured": false
+          },
+          {
+            "hour": 22,
+            "price": 1.735,
+            "isMeasured": false
+          },
+          {
             "hour": 23,
-            "price": 1.771,
+            "price": 1.743,
             "isMeasured": true
           }
         ]
       },
       "e5": {
-        "action": "soon",
-        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "action": "wait",
+        "headline": "Lieber warten — ab ~20:00 Uhr ca. 5 ct/L günstiger",
         "bestHour": 20,
         "worstHour": 7,
         "currentMedian": 1.839,
-        "currentCheapest": 1.829,
-        "expectedBestPrice": 1.815,
-        "potentialSavingsCt": 2,
-        "savingsPer50L": 1.0,
+        "currentCheapest": 1.819,
+        "expectedBestPrice": 1.787,
+        "potentialSavingsCt": 5,
+        "savingsPer50L": 2.5,
         "modelMode": "mtsk_baseline",
-        "collectedHours": 2,
+        "collectedHours": 3,
         "collectedDays": 2,
         "curve24h": [
           {
             "hour": 0,
-            "price": 1.839,
+            "price": 1.811,
             "isMeasured": false
           },
           {
             "hour": 1,
-            "price": 1.839,
+            "price": 1.811,
             "isMeasured": true
           },
           {
             "hour": 2,
-            "price": 1.839,
+            "price": 1.811,
             "isMeasured": false
           },
           {
             "hour": 3,
-            "price": 1.839,
+            "price": 1.811,
             "isMeasured": false
           },
           {
             "hour": 4,
-            "price": 1.843,
-            "isMeasured": false
-          },
-          {
-            "hour": 5,
-            "price": 1.859,
-            "isMeasured": false
-          },
-          {
-            "hour": 6,
-            "price": 1.879,
-            "isMeasured": false
-          },
-          {
-            "hour": 7,
-            "price": 1.883,
-            "isMeasured": false
-          },
-          {
-            "hour": 8,
-            "price": 1.867,
-            "isMeasured": false
-          },
-          {
-            "hour": 9,
-            "price": 1.851,
-            "isMeasured": false
-          },
-          {
-            "hour": 10,
-            "price": 1.845,
-            "isMeasured": false
-          },
-          {
-            "hour": 11,
-            "price": 1.839,
-            "isMeasured": false
-          },
-          {
-            "hour": 12,
-            "price": 1.832,
-            "isMeasured": false
-          },
-          {
-            "hour": 13,
-            "price": 1.836,
-            "isMeasured": false
-          },
-          {
-            "hour": 14,
-            "price": 1.84,
-            "isMeasured": false
-          },
-          {
-            "hour": 15,
-            "price": 1.831,
-            "isMeasured": false
-          },
-          {
-            "hour": 16,
-            "price": 1.834,
-            "isMeasured": false
-          },
-          {
-            "hour": 17,
-            "price": 1.827,
-            "isMeasured": false
-          },
-          {
-            "hour": 18,
-            "price": 1.821,
-            "isMeasured": false
-          },
-          {
-            "hour": 19,
-            "price": 1.818,
-            "isMeasured": false
-          },
-          {
-            "hour": 20,
             "price": 1.815,
             "isMeasured": false
           },
           {
-            "hour": 21,
-            "price": 1.817,
+            "hour": 5,
+            "price": 1.831,
             "isMeasured": false
           },
           {
-            "hour": 22,
+            "hour": 6,
+            "price": 1.851,
+            "isMeasured": false
+          },
+          {
+            "hour": 7,
+            "price": 1.855,
+            "isMeasured": false
+          },
+          {
+            "hour": 8,
+            "price": 1.839,
+            "isMeasured": true
+          },
+          {
+            "hour": 9,
             "price": 1.823,
             "isMeasured": false
           },
           {
+            "hour": 10,
+            "price": 1.817,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 1.811,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 1.804,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 1.808,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 1.812,
+            "isMeasured": false
+          },
+          {
+            "hour": 15,
+            "price": 1.803,
+            "isMeasured": false
+          },
+          {
+            "hour": 16,
+            "price": 1.806,
+            "isMeasured": false
+          },
+          {
+            "hour": 17,
+            "price": 1.799,
+            "isMeasured": false
+          },
+          {
+            "hour": 18,
+            "price": 1.793,
+            "isMeasured": false
+          },
+          {
+            "hour": 19,
+            "price": 1.79,
+            "isMeasured": false
+          },
+          {
+            "hour": 20,
+            "price": 1.787,
+            "isMeasured": false
+          },
+          {
+            "hour": 21,
+            "price": 1.789,
+            "isMeasured": false
+          },
+          {
+            "hour": 22,
+            "price": 1.795,
+            "isMeasured": false
+          },
+          {
             "hour": 23,
-            "price": 1.831,
+            "price": 1.803,
             "isMeasured": true
           }
         ]
       },
       "diesel": {
-        "action": "soon",
-        "headline": "Okay — gegen 20:00 Uhr ca. 2 ct/L günstiger",
+        "action": "wait",
+        "headline": "Lieber warten — ab ~20:00 Uhr ca. 5 ct/L günstiger",
         "bestHour": 20,
         "worstHour": 7,
-        "currentMedian": 2.044,
-        "currentCheapest": 1.999,
-        "expectedBestPrice": 2.02,
-        "potentialSavingsCt": 2,
-        "savingsPer50L": 1.0,
+        "currentMedian": 2.029,
+        "currentCheapest": 1.989,
+        "expectedBestPrice": 1.977,
+        "potentialSavingsCt": 5,
+        "savingsPer50L": 2.5,
         "modelMode": "mtsk_baseline",
-        "collectedHours": 2,
+        "collectedHours": 3,
         "collectedDays": 2,
         "curve24h": [
           {
             "hour": 0,
-            "price": 2.044,
+            "price": 2.001,
             "isMeasured": false
           },
           {
             "hour": 1,
-            "price": 2.044,
+            "price": 2.001,
             "isMeasured": true
           },
           {
             "hour": 2,
-            "price": 2.044,
+            "price": 2.001,
             "isMeasured": false
           },
           {
             "hour": 3,
-            "price": 2.044,
+            "price": 2.001,
             "isMeasured": false
           },
           {
             "hour": 4,
-            "price": 2.048,
+            "price": 2.005,
             "isMeasured": false
           },
           {
             "hour": 5,
-            "price": 2.064,
+            "price": 2.021,
             "isMeasured": false
           },
           {
             "hour": 6,
-            "price": 2.084,
-            "isMeasured": false
-          },
-          {
-            "hour": 7,
-            "price": 2.088,
-            "isMeasured": false
-          },
-          {
-            "hour": 8,
-            "price": 2.072,
-            "isMeasured": false
-          },
-          {
-            "hour": 9,
-            "price": 2.056,
-            "isMeasured": false
-          },
-          {
-            "hour": 10,
-            "price": 2.05,
-            "isMeasured": false
-          },
-          {
-            "hour": 11,
-            "price": 2.044,
-            "isMeasured": false
-          },
-          {
-            "hour": 12,
-            "price": 2.037,
-            "isMeasured": false
-          },
-          {
-            "hour": 13,
             "price": 2.041,
             "isMeasured": false
           },
           {
-            "hour": 14,
+            "hour": 7,
             "price": 2.045,
             "isMeasured": false
           },
           {
+            "hour": 8,
+            "price": 2.029,
+            "isMeasured": true
+          },
+          {
+            "hour": 9,
+            "price": 2.013,
+            "isMeasured": false
+          },
+          {
+            "hour": 10,
+            "price": 2.007,
+            "isMeasured": false
+          },
+          {
+            "hour": 11,
+            "price": 2.001,
+            "isMeasured": false
+          },
+          {
+            "hour": 12,
+            "price": 1.994,
+            "isMeasured": false
+          },
+          {
+            "hour": 13,
+            "price": 1.998,
+            "isMeasured": false
+          },
+          {
+            "hour": 14,
+            "price": 2.002,
+            "isMeasured": false
+          },
+          {
             "hour": 15,
-            "price": 2.036,
+            "price": 1.993,
             "isMeasured": false
           },
           {
             "hour": 16,
-            "price": 2.039,
+            "price": 1.996,
             "isMeasured": false
           },
           {
             "hour": 17,
-            "price": 2.032,
+            "price": 1.989,
             "isMeasured": false
           },
           {
             "hour": 18,
-            "price": 2.026,
+            "price": 1.983,
             "isMeasured": false
           },
           {
             "hour": 19,
-            "price": 2.023,
+            "price": 1.98,
             "isMeasured": false
           },
           {
             "hour": 20,
-            "price": 2.02,
+            "price": 1.977,
             "isMeasured": false
           },
           {
             "hour": 21,
-            "price": 2.022,
+            "price": 1.979,
             "isMeasured": false
           },
           {
             "hour": 22,
-            "price": 2.028,
+            "price": 1.985,
             "isMeasured": false
           },
           {
             "hour": 23,
-            "price": 2.036,
+            "price": 1.993,
             "isMeasured": true
           }
         ]
